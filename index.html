@@ -987,7 +987,7 @@ function genVilla(rng) {
   fill(144, Y, bz1, 144, Y + 4, bz1, B.gold); fill(148, Y, bz1, 148, Y + 4, bz1, B.gold); fill(144, Y + 4, bz1, 148, Y + 4, bz1, B.gold);
   // the balcony overlooking the city
   fill(134, Y + 5, 31, 158, Y + 5, 37, B.marble);
-  for (let x = 134; x <= 158; x++) G(x, Y + 6, 37, (x - 134) % 4 === 0 ? B.gold : B.glass);
+  for (let x = 134; x <= 158; x++) G(x, Y + 6, 37, (x - 134) % 4 === 2 || x === 134 || x === 158 ? B.gold : B.glass);
   for (let z = 31; z <= 37; z++) { G(134, Y + 6, z, z % 3 === 1 ? B.gold : B.glass); if (z < 33 || z > 36) G(158, Y + 6, z, B.gold); }
   for (const px of [134, 140, 152, 158]) fill(px, Y, 37, px, Y + 4, 37, B.marble);
   fill(142, Y + 6, bz1, 150, Y + 8, bz1, 0);
@@ -2053,10 +2053,239 @@ function updateTrain(dt) {
 }
 
 /* =====================================================================
-   16. CITIZENS (added in step 4)
+   16. CITIZENS – blocky people with generated skins who adore you
    ===================================================================== */
 const citizens = [];
-function updateCitizens(dt) {}
+const SKIN_TONES = [0xf1c8a5, 0xe0ac82, 0xc68a5e, 0x9a6440, 0x6e4529, 0xf5d6be];
+const HAIRS = [0x2b1a10, 0x4a2c18, 0x8a5a2b, 0xd9b45a, 0x1a1a1a, 0xa8412a, 0x777777, 0xe8e0d0];
+const EYE_COLORS = [0x2a5bd8, 0x3d7a2e, 0x5a3a1a, 0x2a2a2a, 0x6a8ab8];
+const SHIRTS = [0xc8323c, 0x3456c8, 0x2f9a52, 0xf08a24, 0x8a3cc8, 0xf2d43a, 0x22a3a3, 0xe86aa0, 0xf4f4f4, 0x555c66];
+const PANTS = [0x2a3a6a, 0x3a3a3a, 0x6a4a2a, 0x2f4f2f, 0x1d2550, 0x8a7a5a];
+// What citizens shout when they see you (easy to extend)
+const LINES = {
+  citizen: ['All hail President Endo!', 'Our glorious leader!', 'Can I get an autograph?', 'Best president ever, no cap', 'I named my cat after you!', 'Is it really YOU?!', 'Four more years! No, forty!', 'My kids will never believe this!', 'You look even blockier in person!', 'Long live President Endo!', 'I voted for you twice!', 'Thank you for the nice streets!', 'Selfie, Mr. President?', 'We love you, Endo!'],
+  farmer: ['Please bless my wheat, Mr. President!', 'All hail President Endo!', 'The crops grow better when you visit!', 'Our glorious leader, in OUR village!', 'Best president ever, no cap', 'Fresh bread for you, sir?'],
+  staff: ['Your train is ready, Mr. President!', 'No ticket needed for you, sir!', 'All hail President Endo!', 'The Endo Express is always on time for you!', 'Mind the gap, glorious leader!'],
+  guard: ['Sir! The villa is secure, sir!', 'All hail President Endo!', 'Nobody gets past us, sir!', 'Salute! Our glorious leader!'],
+  fan: ['All hail President Endo!', 'Our glorious leader!', 'Can I get an autograph?', 'Best president ever, no cap', 'Your garden is beautiful, sir!', 'We waited all day to see you!'],
+};
+const CHEERS = ['ENDO! ENDO! ENDO!', 'Speech! Speech!', 'We love you, Mr. President!', 'Long live President Endo!', 'Best president ever!', 'Wave at us, sir!', 'Hooray!!!', 'Our glorious leader!'];
+
+function skinFor(kind, r) {
+  const o = { seed: (r() * 1e9) | 0, skin: pick(SKIN_TONES, r), hair: pick(HAIRS, r), eyes: pick(EYE_COLORS, r), hairStyle: pick(['short', 'short', 'long', 'spiky', 'bald'], r), shirt: pick(SHIRTS, r), pants: pick(PANTS, r), shoes: pick([0x2a2018, 0x111111, 0x5a3a20, 0xeeeeee], r), sleeve: pick([4, 6, 8, 11], r) };
+  if (kind === 'citizen' && r() < 0.5) { const stripe = pick(SHIRTS, r); o.detail = (px, rect) => { rect(16, 24, 24, 2, stripe); rect(16, 28, 24, 1, stripe); }; }
+  if (kind === 'farmer') {
+    o.shirt = pick([0xc8323c, 0x2f9a52, 0x3456c8], r); o.pants = 0x3a5a9a; o.sleeve = 6; o.beard = r() < 0.4; o.hairStyle = 'short';
+    const sh = o.shirt;
+    o.detail = (px, rect) => {
+      for (let y = 20; y < 32; y++) for (let x = 16; x < 40; x++) if ((x + y) % 4 === 0) px(x, y, mulInt(sh, 0.7), 3);
+      rect(20, 26, 8, 6, 0x3a5a9a); rect(21, 20, 1, 6, 0x3a5a9a); rect(26, 20, 1, 6, 0x3a5a9a); rect(32, 26, 8, 6, 0x3a5a9a);
+      px(21, 25, 0xffd447, 0); px(26, 25, 0xffd447, 0);
+    };
+  }
+  if (kind === 'staff') {
+    o.shirt = 0x1d3a6e; o.pants = 0x1d3a6e; o.sleeve = 11; o.cuff = 0xffd447; o.shoes = 0x111111;
+    o.detail = (px, rect) => { rect(23, 20, 2, 11, 0xf4f4f4, 0); for (const y of [22, 25, 28]) { px(22, y, 0xffd447, 0); px(25, y, 0xffd447, 0); } rect(20, 20, 8, 1, 0xc8323c, 0); };
+  }
+  if (kind === 'guard') {
+    o.shirt = 0xb01e2a; o.pants = 0x15151a; o.sleeve = 11; o.cuff = 0xffd447; o.shoes = 0x111111; o.hairStyle = 'short';
+    o.detail = (px, rect) => { rect(20, 30, 8, 1, 0xffd447, 0); for (const y of [21, 23, 25, 27]) px(24, y, 0xffd447, 0); rect(16, 20, 4, 2, 0xffd447, 0); rect(28, 20, 4, 2, 0xffd447, 0); };
+  }
+  if (kind === 'fan') {
+    o.shirt = pick([0x6a2fd0, 0x4b1f8f, 0xffd447], r);
+    const letter = o.shirt === 0xffd447 ? 0x4b1f8f : 0xffd447;
+    o.detail = (px, rect) => { rect(22, 22, 1, 6, letter, 0); rect(22, 22, 4, 1, letter, 0); rect(22, 24, 3, 1, letter, 0); rect(22, 27, 4, 1, letter, 0); };
+  }
+  return o;
+}
+function makeCharacter(kind, r) {
+  const skin = makeSkin(skinFor(kind, r));
+  const tex = new THREE.CanvasTexture(skin); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+  const mat = new THREE.MeshLambertMaterial({ map: tex });
+  const mk = (w, h, d, u, v) => { const g = new THREE.BoxGeometry(w * PXS, h * PXS, d * PXS); boxUV(g, u, v, w, h, d); return new THREE.Mesh(g, mat); };
+  const root = new THREE.Group();
+  const limb = (x, y, u, v, off) => { const p = new THREE.Group(); p.position.set(x * PXS, y * PXS, 0); const m = mk(4, 12, 4, u, v); m.position.y = off * PXS; p.add(m); return p; };
+  const legL = limb(2, 12, 0, 16, -6), legR = limb(-2, 12, 0, 16, -6);
+  const upper = new THREE.Group(); upper.position.y = 12 * PXS;
+  const body = mk(8, 12, 4, 16, 16); body.position.y = 6 * PXS; upper.add(body);
+  const armL = limb(6, 10, 40, 16, -4), armR = limb(-6, 10, 40, 16, -4); upper.add(armL, armR);
+  const head = new THREE.Group(); head.position.y = 12 * PXS;
+  const hm = mk(8, 8, 8, 0, 0); hm.position.y = 4 * PXS; head.add(hm); upper.add(head);
+  const hat = (w, h, d, y, z, col) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w * PXS, h * PXS, d * PXS), new THREE.MeshLambertMaterial({ color: col })); m.position.set(0, y * PXS, z * PXS); head.add(m); };
+  if (kind === 'farmer') { hat(12, 1, 12, 8.5, 0, 0xe0c060); hat(8.4, 3, 8.4, 10, 0, 0xd8b450); hat(8.6, 1, 8.6, 9.2, 0, 0x8a3e1e); }
+  if (kind === 'staff') { hat(8.6, 2.2, 8.6, 9, 0, 0x1d3a6e); hat(8.6, 0.6, 3, 8.2, 5, 0x111111); hat(8.8, 0.6, 8.8, 8.4, 0, 0xc8323c); }
+  if (kind === 'guard') { hat(8.8, 9, 8.8, 12.5, 0, 0x141414); hat(1, 4, 1, 10, 4.6, 0xffd447); }
+  root.add(legL, legR, upper);
+  scene.add(root);
+  return { root, legL, legR, armL, armR, head, upper };
+}
+
+// can a citizen stand with its feet in this cell?
+function citizenFree(x, y, z) {
+  const a = getBlock(x, y, z), b = getBlock(x, y + 1, z), g = getBlock(x, y - 1, z);
+  return !SOLID[a] && !SOLID[b] && SOLID[g] && a !== B.water && g !== B.water;
+}
+const CITIZEN_GROUPS = [
+  { kind: 'citizen', n: 26, rect: [62, 84, 226, 252], y: GROUND + 1, ground: [B.sidewalk, B.asphalt, B.marble, B.gravel] },
+  { kind: 'staff', n: 4, rect: [241, 171, 289, 175], y: GROUND + 2 },
+  { kind: 'farmer', n: 9, rect: [556, 112, 636, 224], y: GROUND + 1 },
+  { kind: 'fan', n: 12, rect: [133, 38, 159, 51], y: 35 },
+];
+const GUARD_POSTS = [[140.5, 50.5], [148.5, 50.5], [142.5, 32.5], [150.5, 32.5]];
+let onBalcony = false, seenCount = 0;
+function spawnCitizens(save) {
+  const r = mulberry32(777);
+  const add = (kind, x, y, z, rect, yaw) => {
+    const c = { idx: citizens.length, kind, rect, x, y, z, yaw, bodyYaw: yaw, state: kind === 'guard' ? 'guard' : 'walk', timer: r() * 4, cooldown: 0, phase: r() * 6, seen: false, parts: makeCharacter(kind, r), bubble: null, bubbleTimer: 0, speed: kind === 'farmer' ? 1.0 : 1.3, home: [x, z, yaw], jump: 0, stuck: 0, cheerT: r() * 3 };
+    citizens.push(c);
+  };
+  for (const g of CITIZEN_GROUPS) for (let i = 0; i < g.n; i++) {
+    for (let t = 0; t < 400; t++) {
+      const x = g.rect[0] + r() * (g.rect[2] - g.rect[0]), z = g.rect[1] + r() * (g.rect[3] - g.rect[1]);
+      const fx = Math.floor(x), fz = Math.floor(z);
+      if (!citizenFree(fx, g.y, fz)) continue;
+      if (g.ground && !g.ground.includes(getBlock(fx, g.y - 1, fz))) continue;
+      add(g.kind, fx + 0.5, g.y, fz + 0.5, g.rect, r() * Math.PI * 2);
+      break;
+    }
+  }
+  for (const [x, z] of GUARD_POSTS) add('guard', x, 35, z, null, 0);
+  if (save && save.seen) for (const i of save.seen) if (citizens[i]) citizens[i].seen = true;
+  seenCount = citizens.filter(c => c.seen).length;
+}
+function setBubble(c, text, secs) {
+  if (!c.bubble) {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+    const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
+    c.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, depthTest: false, fog: false }));
+    c.bubble.renderOrder = 10;
+    c.bubble.center.set(0.5, 0); c.bubble.scale.set(3.2, 0.8, 1); c.bubble.position.y = 2.15;
+    c.parts.root.add(c.bubble); c.bubbleCanvas = cv;
+  }
+  const g = c.bubbleCanvas.getContext('2d');
+  g.clearRect(0, 0, 512, 128);
+  let fs = 34; g.font = `bold ${fs}px "Courier New", monospace`;
+  while (g.measureText(text).width > 470 && fs > 14) { fs -= 2; g.font = `bold ${fs}px "Courier New", monospace`; }
+  const w = Math.min(500, g.measureText(text).width + 36), x0 = 256 - w / 2;
+  g.fillStyle = '#000'; g.fillRect(x0 - 4, 6, w + 8, 84); g.fillRect(240, 86, 32, 14); g.fillRect(248, 100, 16, 12);
+  g.fillStyle = '#fff'; g.fillRect(x0, 10, w, 76); g.fillRect(244, 84, 24, 12); g.fillRect(252, 96, 8, 10);
+  g.fillStyle = '#2a0b55'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 49);
+  c.bubble.material.map.needsUpdate = true;
+  c.bubble.visible = true; c.bubbleTimer = secs;
+}
+function stepCitizen(c, yaw, dist) {
+  const nx = c.x + Math.sin(yaw) * dist, nz = c.z + Math.cos(yaw) * dist;
+  const px = nx + Math.sin(yaw) * 0.35, pz = nz + Math.cos(yaw) * 0.35;
+  if (c.rect && (px < c.rect[0] || px > c.rect[2] + 1 || pz < c.rect[1] || pz > c.rect[3] + 1)) return false;
+  if (!citizenFree(Math.floor(px), c.y, Math.floor(pz)) || !citizenFree(Math.floor(nx), c.y, Math.floor(nz))) return false;
+  c.x = nx; c.z = nz; return true;
+}
+const GATHER_SPOTS = [[137.5, 44.5], [140.5, 45.5], [137.5, 47.5], [140.5, 48.5], [151.5, 45.5], [155.5, 44.5], [151.5, 48.5], [154.5, 47.5], [143.5, 49.6], [146.5, 49.6], [149.5, 49.6], [146.5, 51.2]];
+const fanIndex = c => citizens.filter(o => o.kind === 'fan').indexOf(c);
+function gatherSpot(c) { if (c.spot === undefined) c.spot = fanIndex(c); return GATHER_SPOTS[c.spot % GATHER_SPOTS.length]; }
+function startWorship(c) {
+  c.state = 'worship'; c.timer = 3.5; c.cooldown = 18;
+  setBubble(c, pick(LINES[c.kind]), 3.5);
+  if (!c.seen) { c.seen = true; seenCount++; saveDirty = true; }
+}
+function updateCitizen(c, dt) {
+  const p = player.pos, parts = c.parts;
+  const dx = p.x - c.x, dz = p.z - c.z, dist = Math.hypot(dx, dz), dy = p.y - c.y;
+  c.cooldown -= dt;
+  let moving = false, bow = 0, armsUp = 0, salute = 0;
+  if (c.kind === 'fan') {
+    if (onBalcony && c.state !== 'gather' && c.state !== 'cheer') { c.state = 'gather'; c.stuck = 0; }
+    if (!onBalcony && (c.state === 'gather' || c.state === 'cheer')) { c.state = 'walk'; c.timer = 1; if (c.bubble) c.bubble.visible = false; }
+  }
+  const near = dist < 5 && Math.abs(dy) < 3 && c.cooldown <= 0;
+  switch (c.state) {
+    case 'walk': case 'idle': case 'guard': {
+      if (near) { startWorship(c); break; }
+      if (c.state === 'guard') {
+        c.yaw = c.home[2]; c.x = c.home[0]; c.z = c.home[1];
+        break;
+      }
+      c.timer -= dt;
+      if (c.timer <= 0) {
+        if (c.state === 'walk' && rand() < 0.3) { c.state = 'idle'; c.timer = 1.5 + rand() * 3; }
+        else { c.state = 'walk'; c.yaw = rand() * Math.PI * 2; c.timer = 2 + rand() * 5; }
+      }
+      if (c.state === 'walk') {
+        if (stepCitizen(c, c.yaw, c.speed * dt)) moving = true;
+        else { c.yaw += (rand() < 0.5 ? 1 : -1) * (Math.PI / 2 + rand() * Math.PI / 2); }
+      }
+      break;
+    }
+    case 'worship': {
+      c.yaw = Math.atan2(dx, dz);
+      const t = 3.5 - c.timer;
+      if (c.kind === 'guard') salute = Math.min(1, t * 4);
+      else bow = t < 2.2 ? Math.max(0, Math.sin(t / 1.1 * Math.PI)) : 0;
+      c.timer -= dt;
+      if (c.timer <= 0) c.state = c.kind === 'guard' ? 'guard' : 'walk';
+      break;
+    }
+    case 'gather': {
+      const [tx, tz] = gatherSpot(c), gx = tx - c.x, gz = tz - c.z, gd = Math.hypot(gx, gz);
+      if (gd < 0.4) { c.state = 'cheer'; break; }
+      const want = Math.atan2(gx, gz);
+      for (const off of [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4]) { if (stepCitizen(c, want + off, Math.min(gd, 2.2 * dt))) { c.yaw = want + off; moving = true; break; } }
+      if (!moving) { c.stuck += dt; if (c.stuck > 4) { c.x = tx; c.z = tz; } }
+      break;
+    }
+    case 'cheer': {
+      c.yaw = Math.atan2(dx, dz);
+      c.cheerT -= dt;
+      armsUp = 1;
+      if (c.cheerT <= 0) { c.cheerT = 2.5 + rand() * 3; setBubble(c, pick(CHEERS), 2.2); }
+      c.jump = Math.abs(Math.sin(performance.now() / 1000 * 6 + c.idx)) * 0.35;
+      break;
+    }
+  }
+  if (c.state !== 'cheer') c.jump = Math.max(0, c.jump - dt * 2);
+  // animation: legs and arms swing in opposite directions, head leads the turn
+  if (moving) c.phase += dt * c.speed * 5.5;
+  const swing = moving ? Math.sin(c.phase) : 0, k = Math.min(1, dt * 10);
+  parts.legL.rotation.x += (swing * 0.7 - parts.legL.rotation.x) * k;
+  parts.legR.rotation.x += (-swing * 0.7 - parts.legR.rotation.x) * k;
+  const armSwing = -swing * 0.6;
+  const wave = Math.sin(performance.now() / 1000 * 9 + c.idx) * 0.35;
+  parts.armL.rotation.x += ((armsUp ? -2.7 + wave : armSwing) - parts.armL.rotation.x) * k;
+  parts.armR.rotation.x += ((armsUp ? -2.7 - wave : salute ? -2.3 : -armSwing) - parts.armR.rotation.x) * k;
+  parts.armR.rotation.z += ((salute ? -0.5 : 0) - parts.armR.rotation.z) * k;
+  parts.upper.rotation.x += (bow * 0.75 - parts.upper.rotation.x) * Math.min(1, dt * 8);
+  c.bodyYaw += angleDiff(c.yaw, c.bodyYaw) * Math.min(1, dt * 5);
+  const look = (c.state === 'worship' || c.state === 'cheer') ? -clamp(Math.atan2(dy + 0.3, Math.max(dist, 0.5)), -0.6, 0.6) : 0;
+  parts.head.rotation.y = clamp(angleDiff(c.yaw, c.bodyYaw), -0.8, 0.8) + (c.state === 'idle' ? Math.sin(performance.now() / 900 + c.idx) * 0.5 : 0);
+  parts.head.rotation.x += (look - parts.head.rotation.x) * k;
+  parts.root.position.set(c.x, c.y + c.jump, c.z);
+  parts.root.rotation.y = c.bodyYaw;
+  if (c.bubble && c.bubble.visible) { c.bubbleTimer -= dt; if (c.bubbleTimer <= 0 && c.state !== 'cheer') c.bubble.visible = false; }
+}
+let balconyToastShown = false;
+function updateCitizens(dt) {
+  const p = player.pos;
+  const was = onBalcony;
+  onBalcony = !player.riding && p.x >= BALCONY[0] && p.x <= BALCONY[2] && p.z >= BALCONY[1] && p.z <= BALCONY[3] && p.y >= BALCONY[4] && p.y <= BALCONY[5];
+  if (onBalcony && !was) toast('The people are gathering below the balcony to cheer for you!', 3);
+  for (const c of citizens) {
+    const d = Math.hypot(p.x - c.x, p.z - c.z);
+    const vis = d < 120;
+    c.parts.root.visible = vis;
+    if (!vis && c.state !== 'gather') continue;
+    updateCitizen(c, dt);
+  }
+}
+// Approval rating (top right)
+let lastApproval = -1;
+function updateHUDExtra() {
+  const total = citizens.length || 1, ap = Math.round(50 + 50 * seenCount / total);
+  if (ap === lastApproval) return; lastApproval = ap;
+  $('approvalValue').textContent = ap + '%';
+  $('approvalFill').style.width = ap + '%';
+  $('approvalSub').textContent = ap >= 100 ? `Loyal citizens: ${seenCount}/${total} - Unanimous. Totally legit.` : `Loyal citizens: ${seenCount}/${total} - get closer to meet more!`;
+}
+function afterWorldGenerated(save) { spawnCitizens(save); }
 
 /* =====================================================================
    17. FACTS BLOCK (added in step 5)
