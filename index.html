@@ -82,7 +82,7 @@
   <div class="title">APPROVAL RATING</div>
   <div class="value" id="approvalValue">50%</div>
   <div class="bar"><div class="fill" id="approvalFill"></div></div>
-  <div class="sub" id="approvalSub">Loyal citizens: 0</div>
+  <div class="sub" id="approvalSub">Loyal subjects: 0</div>
 </div>
 <div id="fact" class="px-text"><div class="head">&#9632; FACTS BLOCK SAYS &#9632;</div><div id="factText"></div></div>
 <div id="regionTitle" class="px-text"></div>
@@ -92,7 +92,7 @@
 
 <div id="inventory" class="hidden">
   <div class="panel">
-    <div class="inv-title">Creative Inventory &ndash; The President's Supply Room</div>
+    <div class="inv-title">Inventory &ndash; King Endo's Royal Satchel</div>
     <div id="invGrid"></div>
     <div class="inv-sub">Hotbar</div>
     <div id="invHotbar"></div>
@@ -103,7 +103,7 @@
 
 <div id="startScreen">
   <h1>ENDO CRAFT</h1>
-  <div class="subtitle px-text">A blocky world ruled by President Endo</div>
+  <div class="subtitle px-text">A peaceful blocky kingdom ruled by King Endo</div>
   <div class="cta px-text loading" id="cta">Loading world...</div>
   <div id="controls">
     <span><b>WASD</b></span><span>Walk</span>
@@ -118,6 +118,7 @@
     <span><b>1-9 / Wheel</b></span><span>Select hotbar slot</span>
     <span><b>E</b></span><span>Inventory</span>
     <span><b>R</b></span><span>Interact (train, Facts Block)</span>
+    <span><b>V</b></span><span>Camera: first / behind / front</span>
     <span><b>N</b></span><span>Skip time (+6 hours)</span>
   </div>
   <button id="resetBtn">Reset world (delete saved changes)</button>
@@ -715,26 +716,54 @@ function park(lx0, lz0, lx1, lz1, rng) {
   lampPost(cx + 2, cz - 2); lampPost(cx - 2, cz + 2);
   G(cx, GROUND + 1, cz, B.marble); G(cx, GROUND + 2, cz, B.facts);
 }
+// The golden statue of King Endo: every pixel of his skin becomes one block
+function skinPixel(u, v) { const d = ENDO_SKIN_DATA, i = (v * 64 + u) * 4; return [d[i], d[i + 1], d[i + 2]]; }
+function statueBlock(c) { // skin color -> statue material
+  const lum = (c[0] + c[1] + c[2]) / 3;
+  if (c[0] > 150 && c[1] < 130) return B.wool_red;   // glowing red visor
+  if (lum > 200) return B.marble;                     // white marks
+  if (lum > 70) return B.wool_yellow;                 // grey streaks
+  return B.gold;                                      // black -> gold
+}
+// Build one body part (w x h x d blocks) using the skin layout at (u, v)
+function voxelBox(x0, y0, z0, w, h, d, u, v, map = statueBlock) {
+  for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
+    const onF = z === d - 1, onB = z === 0, onR = x === w - 1, onL = x === 0, onT = y === h - 1, row = h - 1 - y;
+    let pu, pv;
+    if (onF) { pu = u + d + x; pv = v + d + row; }
+    else if (onB) { pu = u + 2 * d + w + (w - 1 - x); pv = v + d + row; }
+    else if (onR) { pu = u + d + w + (d - 1 - z); pv = v + d + row; }
+    else if (onL) { pu = u + z; pv = v + d + row; }
+    else if (onT) { pu = u + d + x; pv = v + z; }
+    else { G(x0 + x, y0 + y, z0 + z, B.gold); continue; }
+    G(x0 + x, y0 + y, z0 + z, map(skinPixel(pu, pv)));
+  }
+}
 function statue() {
   const y0 = GROUND + 4; // the figure stands on a marble pedestal
-  fill(140, GROUND + 1, 164, 147, GROUND + 3, 171, B.marble);
-  for (let x = 140; x <= 147; x++) for (let z = 164; z <= 171; z++) if (x === 140 || x === 147 || z === 164 || z === 171) G(x, GROUND + 3, z, B.gold);
-  fill(142, y0, 167, 143, y0 + 5, 168, B.gold);           // legs
-  fill(144, y0, 167, 145, y0 + 5, 168, B.gold);
-  fill(142, y0 + 6, 167, 145, y0 + 11, 168, B.gold);      // body
-  fill(140, y0 + 6, 167, 141, y0 + 11, 168, B.gold);      // arm hanging down
-  fill(146, y0 + 10, 167, 147, y0 + 15, 168, B.gold);     // arm raised, waving at the people
-  fill(141, y0 + 12, 165, 146, y0 + 17, 170, B.gold);     // big presidential head
-  G(142, y0 + 15, 170, B.wool_black); G(145, y0 + 15, 170, B.wool_black);   // eyes
-  fill(143, y0 + 13, 170, 144, y0 + 13, 170, B.wool_black);                 // smile
-  G(142, y0 + 13, 170, B.wool_black); G(145, y0 + 13, 170, B.wool_black);
-  for (let x = 141; x <= 146; x++) for (let z = 165; z <= 170; z++) if (x === 141 || x === 146 || z === 165 || z === 170) {
-    G(x, y0 + 18, z, B.wool_purple);                                          // crown
-    if ((x + z) % 2 === 0) G(x, y0 + 19, z, B.gold);
+  fill(135, GROUND + 1, 162, 152, GROUND + 3, 173, B.marble);
+  for (let x = 135; x <= 152; x++) for (let z = 162; z <= 173; z++) if (x === 135 || x === 152 || z === 162 || z === 173) G(x, GROUND + 3, z, B.gold);
+  voxelBox(140, y0, 166, 4, 12, 4, 0, 16); voxelBox(144, y0, 166, 4, 12, 4, 0, 16);       // legs
+  voxelBox(140, y0 + 12, 166, 8, 12, 4, 16, 16);                                           // body
+  voxelBox(136, y0 + 12, 166, 4, 12, 4, 40, 16); voxelBox(148, y0 + 12, 166, 4, 12, 4, 40, 16); // arms
+  voxelBox(140, y0 + 24, 164, 8, 8, 8, 0, 0);                                              // head
+  // royal cape behind the back
+  for (let x = 139; x <= 148; x++) for (let y = y0 + 8; y <= y0 + 23; y++) {
+    const top = y === y0 + 23, bottom = y === y0 + 8;
+    G(x, y, 165, top ? ((x % 2) ? B.wool_black : B.wool_white) : bottom || x === 139 || x === 148 ? B.gold : B.wool_red);
   }
-  STATS_GEN.statueTop = y0 + 19;
-  makeSign('PRESIDENT ENDO', 144, GROUND + 2.5, 172.03, 0, 7.4, 1.3);
-  makeSign('OUR GLORIOUS LEADER', 144, GROUND + 2.5, 163.97, Math.PI, 7.4, 1.3);
+  // crown with red jewels
+  const cy = y0 + 32;
+  for (let x = 140; x <= 147; x++) for (let z = 164; z <= 171; z++) {
+    if (x !== 140 && x !== 147 && z !== 164 && z !== 171) continue;
+    const mid = (x === 143 || x === 144) || (z === 167 || z === 168);
+    G(x, cy, z, B.gold); G(x, cy + 1, z, mid ? B.wool_red : B.gold);
+    const corner = (x === 140 || x === 147) && (z === 164 || z === 171);
+    if (corner || mid) G(x, cy + 2, z, B.gold);
+  }
+  STATS_GEN.statueTop = cy + 2;
+  makeSign('KING ENDO', 144, GROUND + 2.5, 174.03, 0, 7.4, 1.3);
+  makeSign('OUR BELOVED KING', 144, GROUND + 2.5, 161.97, Math.PI, 7.4, 1.3);
 }
 function plaza(lx0, lz0, lx1, lz1, rng) {
   const cx = STATUE.x, cz = STATUE.z;
@@ -746,7 +775,7 @@ function plaza(lx0, lz0, lx1, lz1, rng) {
     fill(px - 1, GROUND, pz - 1, px + 1, GROUND, pz + 1, B.grass);
     plantTree(px, GROUND + 1, pz, rng, 5);
   }
-  for (let x = 139; x <= 148; x++) for (let z = 163; z <= 172; z++) if (x === 139 || x === 148 || z === 163 || z === 172) { G(x, GROUND, z, B.grass); G(x, GROUND + 1, z, (x + z) % 2 ? B.flower_red : B.flower_yellow); }
+  for (let x = 134; x <= 153; x++) for (let z = 161; z <= 174; z++) if (x === 134 || x === 153 || z === 161 || z === 174) { G(x, GROUND, z, B.grass); G(x, GROUND + 1, z, (x + z) % 2 ? B.flower_red : B.flower_yellow); }
   for (const [dx, dz] of [[-7, -7], [7, -7], [-7, 7], [7, 7]]) lampPost(cx + dx, cz + dz);
   for (let k = -2; k <= 2; k++) { G(cx + k, GROUND + 1, lz1 - 3, B.wood_slab); G(cx + k, GROUND + 1, lz0 + 3, B.wood_slab); }
   G(lx0 + 5, GROUND + 1, lz1 - 1, B.facts);
@@ -919,7 +948,7 @@ function genCountryside(rng) {
   G(best[0], best[2] + 1, best[1], B.facts); G(best[0] + 1, best[2] + 1, best[1], B.torch);
 }
 
-// ---------- The Presidential Villa ----------
+// ---------- The Royal Residence ----------
 function genVilla(rng) {
   const Y = 35; // floor level of the villa
   // outer wall with golden caps
@@ -934,7 +963,7 @@ function genVilla(rng) {
   G(141, Y + 8, 52, B.lamp); G(147, Y + 8, 52, B.lamp);
   fill(141, Y + 4, 52, 147, Y + 5, 52, B.gold);
   door(143, Y, 52, 'S', true); door(145, Y, 52, 'S', true);
-  makeSign('PRESIDENTIAL VILLA', 144.5, Y + 5, 53.04, 0, 6.6, 1.5);
+  makeSign('ROYAL RESIDENCE', 144.5, Y + 5, 53.04, 0, 6.6, 1.5);
   // garden paths, crowd square and fountain
   fill(145, Y - 1, 31, 147, Y - 1, 51, B.marble);
   fill(134, Y - 1, 38, 158, Y - 1, 40, B.marble);
@@ -1405,7 +1434,7 @@ function rebuildDirtyNow() { for (const c of chunks) if (c.built && c.dirty) bui
    9. PLAYER – movement, physics and collision
    ===================================================================== */
 const S = { broken: 0, placed: 0, jumps: 0, walked: 0, flySeconds: 0, sneaks: 0, trainRides: 0, factsRead: 0, playSeconds: 0, days: 0 };
-const player = { pos: new THREE.Vector3(SPAWN.x, SPAWN.y, SPAWN.z), vel: new THREE.Vector3(), yaw: 0, pitch: 0.38, onGround: false, flying: false, inWater: false, sneaking: false, riding: false };
+const player = { pos: new THREE.Vector3(SPAWN.x, SPAWN.y, SPAWN.z), vel: new THREE.Vector3(), yaw: 0, pitch: 0.62, onGround: false, flying: false, inWater: false, sneaking: false, riding: false };
 const PW = 0.3, PH = 1.8;
 const keys = {};
 let playing = false, inventoryOpen = false, worldReady = false;
@@ -1485,12 +1514,20 @@ function updatePlayer(dt) {
   }
   if (player.onGround && !player.flying) S.walked += Math.hypot(p.x - ox, p.z - oz);
   p.x = clamp(p.x, 0.5, W - 0.5); p.z = clamp(p.z, 0.5, D - 0.5);
-  if (p.y < -20) { p.set(SPAWN.x, SPAWN.y + 1, SPAWN.z); v.set(0, 0, 0); toast('Oops! You fell out of the world. Welcome back, Mr. President.'); }
+  if (p.y < -20) { p.set(SPAWN.x, SPAWN.y + 1, SPAWN.z); v.set(0, 0, 0); toast('Oops! You fell out of the world. Welcome back, Your Majesty.'); }
 }
+const eyePos = new THREE.Vector3(), lookDir = new THREE.Vector3(), _camDir = new THREE.Vector3();
 function updateCamera(dt) {
   const eye = player.riding ? 1.25 : (player.sneaking ? 1.45 : 1.62);
-  camera.position.set(player.pos.x, player.pos.y + eye, player.pos.z);
-  camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+  eyePos.set(player.pos.x, player.pos.y + eye, player.pos.z);
+  const cp = Math.cos(player.pitch);
+  lookDir.set(-Math.sin(player.yaw) * cp, Math.sin(player.pitch), -Math.cos(player.yaw) * cp);
+  if (camMode === 0) { camera.position.copy(eyePos); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ'); return; }
+  // third person: behind (1) or in front looking back at the King (2)
+  _camDir.copy(lookDir).multiplyScalar(camMode === 1 ? -1 : 1);
+  placeChaseCamera(eyePos, _camDir, 4.2, dt);
+  if (camMode === 1) camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+  else camera.rotation.set(-player.pitch, player.yaw + Math.PI, 0, 'YXZ');
 }
 
 /* =====================================================================
@@ -1599,10 +1636,8 @@ function setBlock(x, y, z, id, m = 0, record = true) {
 let target = null;           // block the player is looking at
 let breakProgress = 0, breakKey = '';
 let mouseLeft = false;
-const camDir = new THREE.Vector3();
 function updateTarget() {
-  camera.getWorldDirection(camDir);
-  target = player.riding ? null : raycast(camera.position, camDir, REACH);
+  target = player.riding ? null : raycast(eyePos, lookDir, REACH);
   if (target) { outline.visible = true; placeBoxMesh(outline, target.box, 0.004); }
   else outline.visible = false;
 }
@@ -1775,18 +1810,150 @@ function makeSkin(o) {
 }
 function mulInt(hex, f) { const c = mul(C(hex), f); return (c[0] << 16) | (c[1] << 8) | c[2]; }
 
-// President Endo's own skin (used for the first-person arm)
-const presidentSkin = makeSkin({
-  seed: 7, skin: 0xe8b48c, hair: 0x3b2414, hairStyle: 'short', eyes: 0x2a5bd8, shirt: 0x1d2550, pants: 0x1d2550, shoes: 0x111111, sleeve: 11, cuff: 0xffd447,
-  detail: (px, rect) => { rect(23, 20, 2, 10, 0xffffff, 0); rect(23, 21, 2, 7, 0xc8323c, 2); px(21, 22, 0xffd447, 0); },
-});
+/* ---------- KING ENDO'S SKIN ----------
+   Drawn after the player's own character picture. Every letter is ONE pixel,
+   so you can edit the look right here. Rows go from top to bottom.
+   "Side" maps start with the column next to the face (front) and go to the back. */
+const ENDO_PALETTE = {
+  K: 0x141418, // black (gets a little noise)
+  k: 0x2a2a32, // dark grey
+  G: 0x5e5e68, // grey streak
+  g: 0x9c9ca6, // light grey streak
+  W: 0xf0f0f0, // white
+  R: 0xd01818, // red visor
+  P: 0xff5a5a, // light red glow
+};
+const ENDO_SKIN = {
+  face:      ['KKKKKKKK', 'KKKKKKKK', 'KkKKKKkK', 'WWKKKKWW', 'KWRPPRWK', 'KKRRRRKK', 'KKKKKKKK', 'KKKKKKKK'],
+  headSide:  ['KKKKKKKK', 'KKKKKKKK', 'KKKKKKKK', 'WWKKKKKK', 'WKKKKKKK', 'KKKKKKKK', 'KKKKKKKK', 'KKKKKKKK'],
+  headBack:  ['KKKKKKKK', 'KKKkKKKK', 'KKKKKKKK', 'KKKKKkKK', 'KKKKKKKK', 'KkKKKKKK', 'KKKKKKKK', 'KKKKKKKK'],
+  headTop:   ['KKKKKKKK', 'KKKKKKKK', 'KKkKKKKK', 'KKKKKKKK', 'KKKKKkKK', 'KKKKKKKK', 'KKKKKKKK', 'KKKKKKKK'],
+  bodyFront: ['KKKKKKKK', 'KgKKKKgK', 'KKWKKWKK', 'KKKWWKKK', 'KKKWWKKK', 'KKWKKWKK', 'KGKKKKGK', 'KKGKKGKK', 'KKKgGKKK', 'KKGKKgKK', 'KGKKKKGK', 'KKKKKKKK'],
+  bodyBack:  ['KKKKKKKK', 'KKKKKKgK', 'KKKKKgKK', 'KKKKgKKK', 'KKKGKKKK', 'KKGKKKKK', 'KGKKKKKg', 'KKKKKKgK', 'KKKKKGKK', 'KKKKGKKK', 'KKKGKKKK', 'KKKKKKKK'],
+  bodySide:  ['KKKK', 'KKKK', 'KgKK', 'KKKK', 'KKKK', 'KKGK', 'KKKK', 'KKKK', 'KGKK', 'KKKK', 'KKKK', 'KKKK'],
+  armFront:  ['KKKK', 'KKKK', 'KKKK', 'KKKK', 'KKKK', 'KKKK', 'KKKK', 'KKKK', 'KKKK', 'KKKK', 'kkkk', 'kkkk'],
+  armSide:   ['KWKK', 'KWKK', 'KWKK', 'KWKK', 'KWKK', 'KWKK', 'KWKK', 'KWKK', 'KWKK', 'KWKK', 'kWkk', 'kkkk'],
+  legFront:  ['KKKK', 'KKgK', 'KGKK', 'KKKK', 'KKKG', 'KKGK', 'KGKK', 'KKKK', 'KKgK', 'KGKK', 'KKKK', 'kkkk'],
+  legSide:   ['KKKK', 'KKKK', 'KKGK', 'KgKK', 'KKKK', 'KKKK', 'KKKG', 'KKGK', 'KKKK', 'KgKK', 'KKKK', 'kkkk'],
+};
+function makeEndoSkin() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), r = mulberry32(27), S_ = ENDO_SKIN;
+  const put = (x, y, ch) => { g.fillStyle = hexStr(J(C(ENDO_PALETTE[ch] ?? ENDO_PALETTE.K), ch === 'K' ? 6 : 3, r)); g.fillRect(x, y, 1, 1); };
+  const map = (x0, y0, rows, mirror) => rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) put(x0 + (mirror ? row.length - 1 - x : x), y0 + y, row[x]); });
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) put(x, y, 'K');
+  // head (8x8x8 at 0,0): left side, front, right side, back, top
+  map(0, 8, S_.headSide, true); map(8, 8, S_.face); map(16, 8, S_.headSide); map(24, 8, S_.headBack); map(8, 0, S_.headTop);
+  // body (8x12x4 at 16,16)
+  map(16, 20, S_.bodySide, true); map(20, 20, S_.bodyFront); map(28, 20, S_.bodySide); map(32, 20, S_.bodyBack);
+  // arms (4x12x4 at 40,16) – white stripe on the outer sides
+  map(40, 20, S_.armSide, true); map(44, 20, S_.armFront); map(48, 20, S_.armSide); map(52, 20, S_.armFront, true);
+  // legs (4x12x4 at 0,16)
+  map(0, 20, S_.legSide, true); map(4, 20, S_.legFront); map(8, 20, S_.legSide); map(12, 20, S_.legFront, true);
+  return c;
+}
+const endoSkin = makeEndoSkin();
+const ENDO_SKIN_DATA = endoSkin.getContext('2d').getImageData(0, 0, 64, 64).data; // used by the voxel statue
 {
-  const tex = new THREE.CanvasTexture(presidentSkin); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+  const tex = new THREE.CanvasTexture(endoSkin); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
   const g = new THREE.BoxGeometry(4 * PXS * 1.2, 12 * PXS * 1.2, 4 * PXS * 1.2); boxUV(g, 40, 16, 4, 12, 4);
   handArm = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex }));
   handArm.position.set(0.5, -0.5, -0.55);
   handArm.rotation.set(Math.PI / 2 + 0.25, 0.15, 0.35);
   handRoot.add(handArm);
+}
+
+/* =====================================================================
+   12b. KING ENDO – player model with crown and cape, camera modes (V)
+   ===================================================================== */
+const GOLD_MAT = new THREE.MeshLambertMaterial({ color: 0xffd447 });
+const JEWEL_MAT = new THREE.MeshLambertMaterial({ color: 0xd01818, emissive: 0x400000 });
+// Golden pixel crown that sits on an 8x8x8 head (units: skin pixels)
+function makeCrown() {
+  const crown = new THREE.Group();
+  const box = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w * PXS, h * PXS, d * PXS), mat); m.position.set(x * PXS, y * PXS, z * PXS); crown.add(m); };
+  box(9, 2, 0.8, 0, 9, 4.2, GOLD_MAT); box(9, 2, 0.8, 0, 9, -4.2, GOLD_MAT);
+  box(0.8, 2, 9, 4.2, 9, 0, GOLD_MAT); box(0.8, 2, 9, -4.2, 9, 0, GOLD_MAT);
+  for (const [x, z] of [[-4.2, -4.2], [4.2, -4.2], [-4.2, 4.2], [4.2, 4.2], [0, 4.2], [0, -4.2], [4.2, 0], [-4.2, 0]]) box(1.2, 1.6, 1.2, x, 10.8, z, GOLD_MAT);
+  for (const [x, z, w, d] of [[0, 4.65, 1.4, 0.3], [0, -4.65, 1.4, 0.3], [4.65, 0, 0.3, 1.4], [-4.65, 0, 0.3, 1.4]]) box(w, 1, d, x, 9, z, JEWEL_MAT);
+  return crown;
+}
+// Red royal cape with a white collar and golden trim (pixel texture)
+function makeCapeTexture() {
+  const c = document.createElement('canvas'); c.width = 10; c.height = 16;
+  const g = c.getContext('2d'), r = mulberry32(99);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 10; x++) {
+    let col = J(C(0xb3141e), 10, r);
+    if (y < 2) col = (x + y) % 3 === 0 ? [20, 20, 24] : J(C(0xf2f2f2), 4, r);   // collar
+    else if (y === 15 || x === 0 || x === 9) col = J(C(0xffd447), 8, r);        // golden trim
+    g.fillStyle = hexStr(col); g.fillRect(x, y, 1, 1);
+  }
+  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  return t;
+}
+function makeCape() {
+  const pivot = new THREE.Group();
+  const geo = new THREE.BoxGeometry(10 * PXS, 16 * PXS, 0.6 * PXS); geo.translate(0, -8 * PXS, 0);
+  const tex = makeCapeTexture();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+  pivot.add(mesh);
+  return pivot;
+}
+let kingModel = null, camMode = 0, camDist = 4, walkPhase = 0;
+const CAM_NAMES = ['First person', 'Third person (behind)', 'Third person (front)'];
+function buildKingModel() {
+  const parts = buildFigure(endoSkin, 'king');
+  parts.head.add(makeCrown());
+  parts.cape = makeCape();
+  parts.cape.position.set(0, 12 * PXS, -2.4 * PXS);
+  parts.upper.add(parts.cape);
+  parts.root.visible = false;
+  kingModel = parts;
+}
+function updateKingModel(dt) {
+  const m = kingModel; if (!m) return;
+  m.root.visible = camMode !== 0;
+  if (!m.root.visible) return;
+  const p = player.pos, t = performance.now() / 1000;
+  const speed = player.riding ? 0 : Math.hypot(player.vel.x, player.vel.z);
+  m.root.position.set(p.x, p.y + (player.riding ? -0.05 : 0), p.z);
+  m.root.rotation.y = player.yaw + Math.PI;
+  const k = Math.min(1, dt * 12);
+  if (player.onGround && speed > 0.3) walkPhase += dt * speed * 2.0;
+  let swing = player.onGround || player.inWater ? Math.sin(walkPhase) * Math.min(1, speed / 4.4) * 0.8 : 0;
+  let legL = swing, legR = -swing, armL = -swing * 0.75, armR = swing * 0.75;
+  if (player.riding) { legL = legR = -1.45; armL = armR = -0.3; }
+  else if (player.flying) { legL = legR = 0.15; armL = armR = 0.2; }
+  if (swingT < 1) armR = -1.6 * Math.sin(swingT * Math.PI);
+  m.legL.rotation.x += (legL - m.legL.rotation.x) * k; m.legR.rotation.x += (legR - m.legR.rotation.x) * k;
+  m.armL.rotation.x += (armL - m.armL.rotation.x) * k; m.armR.rotation.x += (armR - m.armR.rotation.x) * k;
+  m.upper.rotation.x += ((player.sneaking ? 0.4 : 0) - m.upper.rotation.x) * k;
+  m.head.rotation.x = clamp(-player.pitch, -0.9, 0.9);
+  // the cape lifts a little with speed and flutters slowly
+  const capeT = 0.08 + Math.min(speed, 10) * 0.06 + (player.flying ? 0.5 : 0) + Math.sin(t * 2.6) * 0.04 + Math.abs(swing) * 0.06;
+  m.cape.rotation.x += (capeT - m.cape.rotation.x) * Math.min(1, dt * 5);
+  m.cape.rotation.z = Math.sin(t * 1.7) * 0.03;
+}
+// Third-person camera: march along the view ray and stop before solid blocks
+function pointInSolid(x, y, z) {
+  const bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z), id = getBlock(bx, by, bz);
+  if (!SOLID[id]) return false;
+  const b = shapeBox(id, getMeta(bx, by, bz)), fx = x - bx, fy = y - by, fz = z - bz;
+  return fx >= b[0] && fx <= b[3] && fy >= b[1] && fy <= b[4] && fz >= b[2] && fz <= b[5];
+}
+function camClear(x, y, z) {
+  const m = 0.16;
+  return !pointInSolid(x, y, z) && !pointInSolid(x + m, y, z) && !pointInSolid(x - m, y, z) && !pointInSolid(x, y + m, z) && !pointInSolid(x, y - m, z) && !pointInSolid(x, y, z + m) && !pointInSolid(x, y, z - m);
+}
+function placeChaseCamera(from, dir, want, dt) { // put the camera "want" blocks from "from" along "dir" without entering walls
+  let d = 0;
+  for (let t = 0.1; t <= want; t += 0.05) { if (!camClear(from.x + dir.x * t, from.y + dir.y * t, from.z + dir.z * t)) break; d = t; }
+  camDist = d < camDist ? d : camDist + (d - camDist) * Math.min(1, dt * 5);
+  camera.position.set(from.x + dir.x * camDist, from.y + dir.y * camDist, from.z + dir.z * camDist);
+}
+function cycleCamera() {
+  camMode = (camMode + 1) % 3; camDist = 0.5;
+  toast('Camera: ' + CAM_NAMES[camMode], 1.4);
 }
 
 /* =====================================================================
@@ -1931,7 +2098,7 @@ $('resetBtn').addEventListener('click', e => {
 });
 
 /* =====================================================================
-   15. TRAIN – the Endo Express (locomotive, presidential car, locomotive)
+   15. TRAIN – the Endo Express (locomotive, royal car, locomotive)
    ===================================================================== */
 const TRAIN_Z = RAILZ + 0.5, TRAIN_HALF = 12.9, SEAT_Y = 22.3;
 const train = { x: STATION_X, v: 0, target: STATION_X, state: 'idle', wait: 0, home: STATION_X, group: null };
@@ -1953,7 +2120,7 @@ function buildTrain() {
   const purple = lam(0x5a2aa8), darkPurple = lam(0x3a1870), gold = lam(0xf2c230), grey = lam(0x6b6f78), black = lam(0x1b1b1f), carpet = lam(0xb0203a);
   const add = (parent, w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); parent.add(m); return m; };
   const wheels = (parent, x0) => { for (const x of [x0 - 3, x0 + 3]) for (const z of [-1.05, 1.05]) add(parent, 0.75, 0.75, 0.25, x, 21.4, z, black); };
-  // presidential open car with a golden throne in the middle
+  // royal open car with a golden throne in the middle
   add(g, 9, 0.5, 2.4, 0, 21.6, 0, grey);
   add(g, 9, 0.15, 2.6, 0, 21.925, 0, darkPurple);
   add(g, 8.4, 0.03, 1.3, 0, 22.01, 0, carpet);
@@ -1991,20 +2158,20 @@ function boardTrain() {
   player.riding = true; player.flying = false; player.vel.set(0, 0, 0);
   S.trainRides++;
   train.home = train.x; train.wait = 2.5;
-  toast('Welcome aboard the Endo Express, Mr. President! Departing in 2 seconds...', 3);
+  toast('Welcome aboard the Endo Express, Your Majesty! Departing in 2 seconds...', 3);
 }
 function exitTrain() {
   player.riding = false;
   player.pos.set(clamp(train.x, 242, 614), 22.01, 172.5);
   player.vel.set(0, 0, 0);
-  toast('Have a glorious day, Mr. President!', 2);
+  toast('Have a glorious day, Your Majesty!', 2);
 }
 const atCentralStation = p => p.x > 228 && p.x < 300 && p.z > 155 && p.z < 192;
 const atVillageStation = p => p.x > 575 && p.x < 625 && p.z > 160 && p.z < 182;
 function tryTrainInteract() {
   const p = player.pos;
   if (player.riding) {
-    if (train.state !== 'idle') toast('Please wait until the train stops, Mr. President.', 2);
+    if (train.state !== 'idle') toast('Please wait until the train stops, Your Majesty.', 2);
     else exitTrain();
     return true;
   }
@@ -2013,7 +2180,7 @@ function tryTrainInteract() {
   if (central || village) {
     const want = central ? STATION_X : VILLAGE_X;
     if (train.state === 'moving') toast('The Endo Express is on its way. Please stand behind the yellow line!', 2.5);
-    else if (Math.abs(train.x - want) > 1) { departTo(want); toast('You called the Endo Express. It is on its way, Mr. President!', 3); }
+    else if (Math.abs(train.x - want) > 1) { departTo(want); toast('You called the Endo Express. It is on its way, Your Majesty!', 3); }
     else toast('Walk up to the train and press R to board.', 2);
     return true;
   }
@@ -2065,13 +2232,13 @@ const SHIRTS = [0xc8323c, 0x3456c8, 0x2f9a52, 0xf08a24, 0x8a3cc8, 0xf2d43a, 0x22
 const PANTS = [0x2a3a6a, 0x3a3a3a, 0x6a4a2a, 0x2f4f2f, 0x1d2550, 0x8a7a5a];
 // What citizens shout when they see you (easy to extend)
 const LINES = {
-  citizen: ['All hail President Endo!', 'Our glorious leader!', 'Can I get an autograph?', 'Best president ever, no cap', 'I named my cat after you!', 'Is it really YOU?!', 'Four more years! No, forty!', 'My kids will never believe this!', 'You look even blockier in person!', 'Long live President Endo!', 'I voted for you twice!', 'Thank you for the nice streets!', 'Selfie, Mr. President?', 'We love you, Endo!'],
-  farmer: ['Please bless my wheat, Mr. President!', 'All hail President Endo!', 'The crops grow better when you visit!', 'Our glorious leader, in OUR village!', 'Best president ever, no cap', 'Fresh bread for you, sir?'],
-  staff: ['Your train is ready, Mr. President!', 'No ticket needed for you, sir!', 'All hail President Endo!', 'The Endo Express is always on time for you!', 'Mind the gap, glorious leader!'],
-  guard: ['Sir! The villa is secure, sir!', 'All hail President Endo!', 'Nobody gets past us, sir!', 'Salute! Our glorious leader!'],
-  fan: ['All hail President Endo!', 'Our glorious leader!', 'Can I get an autograph?', 'Best president ever, no cap', 'Your garden is beautiful, sir!', 'We waited all day to see you!'],
+  citizen: ['All hail King Endo!', 'Our beloved king!', 'Can I get an autograph?', 'Best king ever, no cap', 'I named my cat after you!', 'Is it really YOU?!', 'Long may you reign!', 'My kids will never believe this!', 'You look even blockier in person!', 'Long live King Endo!', 'I baked a crown-shaped cake for you!', 'Thank you for the nice streets!', 'Selfie, Your Majesty?', 'We love you, Endo!'],
+  farmer: ['Please bless my wheat, Your Majesty!', 'All hail King Endo!', 'The crops grow better when you visit!', 'Our beloved king, in OUR village!', 'Best king ever, no cap', 'Fresh bread for you, sir?'],
+  staff: ['Your train is ready, Your Majesty!', 'No ticket needed for you, sir!', 'All hail King Endo!', 'The Endo Express is always on time for you!', 'Mind the gap, Your Majesty!'],
+  guard: ['The Royal Residence is secure, Your Majesty!', 'All hail King Endo!', 'Nobody gets past us, sir!', 'Salute! Our beloved king!'],
+  fan: ['All hail King Endo!', 'Our beloved king!', 'Can I get an autograph?', 'Best king ever, no cap', 'Your garden is beautiful, sir!', 'We waited all day to see you!'],
 };
-const CHEERS = ['ENDO! ENDO! ENDO!', 'Speech! Speech!', 'We love you, Mr. President!', 'Long live President Endo!', 'Best president ever!', 'Wave at us, sir!', 'Hooray!!!', 'Our glorious leader!'];
+const CHEERS = ['ENDO! ENDO! ENDO!', 'Speech! Speech!', 'We love you, Your Majesty!', 'Long live King Endo!', 'Best king ever!', 'Wave at us, sir!', 'Hooray!!!', 'Our beloved king!'];
 
 function skinFor(kind, r) {
   const o = { seed: (r() * 1e9) | 0, skin: pick(SKIN_TONES, r), hair: pick(HAIRS, r), eyes: pick(EYE_COLORS, r), hairStyle: pick(['short', 'short', 'long', 'spiky', 'bald'], r), shirt: pick(SHIRTS, r), pants: pick(PANTS, r), shoes: pick([0x2a2018, 0x111111, 0x5a3a20, 0xeeeeee], r), sleeve: pick([4, 6, 8, 11], r) };
@@ -2100,8 +2267,9 @@ function skinFor(kind, r) {
   }
   return o;
 }
-function makeCharacter(kind, r) {
-  const skin = makeSkin(skinFor(kind, r));
+function makeCharacter(kind, r) { return buildFigure(makeSkin(skinFor(kind, r)), kind); }
+// Builds a blocky figure (legs, body, arms, head) from a 64x64 skin canvas
+function buildFigure(skin, kind) {
   const tex = new THREE.CanvasTexture(skin); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
   const mat = new THREE.MeshLambertMaterial({ map: tex });
   const mk = (w, h, d, u, v) => { const g = new THREE.BoxGeometry(w * PXS, h * PXS, d * PXS); boxUV(g, u, v, w, h, d); return new THREE.Mesh(g, mat); };
@@ -2285,7 +2453,7 @@ function updateHUDExtra() {
   if (ap === lastApproval) return; lastApproval = ap;
   $('approvalValue').textContent = ap + '%';
   $('approvalFill').style.width = ap + '%';
-  $('approvalSub').textContent = ap >= 100 ? `Loyal citizens: ${seenCount}/${total} - Unanimous. Totally legit.` : `Loyal citizens: ${seenCount}/${total} - get closer to meet more!`;
+  $('approvalSub').textContent = ap >= 100 ? `Loyal subjects: ${seenCount}/${total} - Unanimous. Totally legit.` : `Loyal subjects: ${seenCount}/${total} - get closer to meet more!`;
 }
 function afterWorldGenerated(save) { spawnCitizens(save); }
 
@@ -2304,13 +2472,13 @@ const FACTS = [
   g => `You jumped ${g.jumps} times. Gravity won every single time.`,
   g => `This Facts Block is ${g.statueDist} blocks away from your golden statue. Humble.`,
   g => `There are ${g.factsBlocks} Facts Blocks in this world. This one is the most factual.`,
-  g => `You have been ruling for ${g.minutes} minutes. No elections were held.`,
+  g => `You have been ruling for ${g.minutes} minutes. Long live the King.`,
   g => `Your approval rating is ${g.approval}%. The other ${100 - g.approval}% have not met you yet. Their loss.`,
   g => `You rode the Endo Express ${g.trainRides} times. It never asked you for a ticket.`,
   g => `You have read ${g.factsRead} facts so far. Your brain is exactly as full as before.`,
   g => `It is ${g.time} in Endo Craft. Time is a social construct anyway.`,
   g => `The tallest skyscraper is ${g.tallest} blocks high. Still shorter than your ego.`,
-  g => `You are holding ${g.holding}. A bold choice, Mr. President.`,
+  g => `You are holding ${g.holding}. A bold choice, Your Majesty.`,
   g => `There are ${g.clouds} clouds in the sky. Every single one is made of cubes. Like you.`,
   g => `You are standing at X ${g.x}, Z ${g.z}. Somewhere, a map is jealous.`,
   g => `You flew for ${g.flySeconds} seconds. The birds have filed an official complaint.`,
@@ -2319,10 +2487,10 @@ const FACTS = [
   g => `This world contains ${g.totalBlocks} blocks. You personally touched ${g.broken + g.placed} of them.`,
   g => `There are ${g.glass} glass blocks here. Number of windows you have cleaned: 0.`,
   g => `${g.lights} torches and lamps light this world. The electricity bill is paid by the citizens.`,
-  g => `The sun has risen ${g.days} times since you took office. Very loyal sun.`,
+  g => `The sun has risen ${g.days} times since you were crowned. Very loyal sun.`,
   g => `The world is ${g.worldW} by ${g.worldD} blocks. You own all of it. And the clouds.`,
   g => `This fact was picked at random from ${g.factCount} facts. You won the useless lottery.`,
-  g => `Your statue is ${g.statueHeight} blocks tall. You are 2 blocks tall. Think about it.`,
+  g => `Your statue is ${g.statueHeight} blocks tall. You are 2 blocks tall. Think about it, Your Majesty.`,
   g => `Wool comes in 8 colors here. Number of sheep: 0. Nobody knows where the wool comes from.`,
   g => `The river is crossed by exactly 1 bridge. Engineers suggest naming it "Endo Bridge". Shocking.`,
   g => `There are ${g.water} water blocks in this world. None of them are drinkable. Probably.`,
@@ -2403,6 +2571,7 @@ document.addEventListener('keydown', e => {
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') S.sneaks++;
   if (e.code === 'KeyN') { dayTime = (dayTime + 0.25) % 1; toast('Time skipped to ' + timeString(), 1.5); }
   if (e.code === 'KeyR') interact();
+  if (e.code === 'KeyV') cycleCamera();
 });
 document.addEventListener('keyup', e => { keys[e.code] = false; });
 function interact() {
@@ -2430,6 +2599,7 @@ function frame(now) {
   }
   updateTrain(dt);
   updateCamera(dt);
+  updateKingModel(dt);
   updateSky(dt);
   updateCitizens(dt);
   updateTarget();
@@ -2443,8 +2613,7 @@ function frame(now) {
   updateSaving(dt);
   renderer.clear();
   renderer.render(scene, camera);
-  renderer.clearDepth();
-  renderer.render(handScene, handCam);
+  if (camMode === 0) { renderer.clearDepth(); renderer.render(handScene, handCam); }
 }
 
 function startGame() {
@@ -2459,6 +2628,7 @@ function startGame() {
   computeAllLight();
   buildClouds();
   buildTrain();
+  buildKingModel();
   if (typeof afterWorldGenerated === 'function') afterWorldGenerated(save);
   if (save) {
     if (save.player) { player.pos.set(save.player.x, save.player.y, save.player.z); player.yaw = save.player.yaw; player.pitch = save.player.pitch; player.flying = !!save.player.flying; }
@@ -2474,7 +2644,7 @@ function startGame() {
   worldReady = true;
   const cta = $('cta'); cta.textContent = 'Click to rule'; cta.classList.remove('loading');
   // debug helpers for the browser console (e.g. __endo.player.pos)
-  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, hotbar, getMeta, changes, writeSave, openInventory, setTime: t => dayTime = t };
+  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, hotbar, getMeta, changes, writeSave, openInventory, setTime: t => dayTime = t, cycleCamera, get camMode() { return camMode; }, get kingModel() { return kingModel; } };
 }
 setTimeout(startGame, 50);
 requestAnimationFrame(frame);
