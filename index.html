@@ -52,16 +52,18 @@
   #inventory { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; }
   #inventory .panel { background: #c6c6c6; border: 4px solid #fff; border-right-color: #555; border-bottom-color: #555; padding: 14px; color: #3b3b3b; box-shadow: 0 0 0 4px #000; max-width: 92vw; }
   #inventory .inv-title { font-weight: bold; font-size: 17px; margin-bottom: 10px; color: #3a1d6e; }
-  #invGrid { display: grid; grid-template-columns: repeat(10, 52px); gap: 4px; margin-bottom: 12px; }
+  #invGrid { display: grid; grid-template-columns: repeat(9, 52px); gap: 4px; margin-bottom: 12px; }
+  .cnt { position: absolute; right: 3px; bottom: 1px; font-size: 14px; font-weight: bold; color: #fff; text-shadow: 2px 2px 0 #3f3f3f; pointer-events: none; }
   #invHotbar { display: grid; grid-template-columns: repeat(9, 52px); gap: 4px; }
   .islot { width: 52px; height: 52px; background: #8b8b8b; border: 3px solid #373737; border-right-color: #fff; border-bottom-color: #fff; display: flex; align-items: center; justify-content: center; cursor: grab; position: relative; }
   .islot:hover { background: #a8a8ff; }
   .islot img { width: 40px; height: 40px; image-rendering: pixelated; pointer-events: none; }
   .islot.sel { outline: 3px solid #ffd447; }
   .inv-sub { font-weight: bold; font-size: 13px; margin: 6px 0; }
-  .inv-hint { font-size: 12px; margin-top: 10px; color: #444; }
+  .inv-hint { font-size: 12px; margin-top: 10px; color: #444; max-width: 500px; }
   #invTooltip { position: fixed; padding: 3px 7px; background: #1b0a33; border: 2px solid #6a2fd0; color: #fff; font-size: 13px; pointer-events: none; z-index: 30; }
-  #dragGhost { position: fixed; width: 44px; height: 44px; pointer-events: none; z-index: 40; image-rendering: pixelated; }
+  #dragGhost { position: fixed; width: 44px; height: 44px; pointer-events: none; z-index: 40; }
+  #dragGhost img { width: 40px; height: 40px; image-rendering: pixelated; }
 
   /* Citizen dialog */
   #lookHint { position: fixed; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); font-size: 14px; padding: 2px 8px; background: rgba(0,0,0,0.5); pointer-events: none; }
@@ -115,13 +117,15 @@
 <div id="inventory" class="hidden">
   <div class="panel">
     <div class="inv-title">Inventory &ndash; King Endo's Royal Satchel</div>
+    <div class="inv-sub">Storage</div>
     <div id="invGrid"></div>
     <div class="inv-sub">Hotbar</div>
     <div id="invHotbar"></div>
-    <div class="inv-hint">Drag a block onto a hotbar slot, or click it to put it into the selected slot. Drag a slot out of the hotbar to empty it. Press E to close.</div>
+    <div class="inv-hint">Click a stack to pick it up, click another slot to put it down (same items stack up to 64). Right click: take half / put one. Shift + click: move between storage and hotbar. Press E to close.</div>
   </div>
 </div>
 <div id="invTooltip" class="hidden"></div>
+<div id="dragGhost" class="hidden"></div>
 
 <div id="startScreen">
   <h1>ENDO CRAFT</h1>
@@ -1678,6 +1682,7 @@ function updateBreaking(dt) {
     }
     setBlock(x, y, z, 0);
     spawnBreakParticles(x, y, z, id);
+    spawnDrop(id, x + 0.5, y + 0.4, z + 0.5);
     S.broken++;
     rebuildDirtyNow();
     breakProgress = 0; breakKey = ''; crackMesh.visible = false;
@@ -1703,7 +1708,7 @@ function useOrPlace() {
     if (SHAPE[getBlock(x, oy, z)] === SH.door) setBlock(x, oy, z, getBlock(x, oy, z), m);
     rebuildDirtyNow(); swingHand(); return;
   }
-  const id = hotbar[selectedSlot]; if (!id) return;
+  const id = heldItemId(); if (!id) { toast('Your hands are empty. Break blocks to collect items!', 1.6); return; }
   const x = target.x + target.n[0], y = target.y + target.n[1], z = target.z + target.n[2];
   if (!inb(x, y, z)) return;
   const ex = getBlock(x, y, z);
@@ -1720,15 +1725,87 @@ function useOrPlace() {
   }
   setBlock(x, y, z, id, m);
   if (id === B.door) setBlock(x, y + 1, z, B.door_top, m);
+  removeItem(id, 1);
   S.placed++;
   rebuildDirtyNow(); swingHand(); updateTarget();
 }
 function pickBlock() {
   if (!target) return;
   let id = target.id; if (id === B.door_top) id = B.door;
-  const at = hotbar.indexOf(id);
-  if (at >= 0) selectSlot(at); else { hotbar[selectedSlot] = id; renderHotbar(); selectSlot(selectedSlot); }
+  const at = inv.findIndex(s => s && s.id === id);
+  if (at < 0) return;                      // you can only pick blocks you own
+  if (at < 9) { selectSlot(at); return; }
+  const t = inv[selectedSlot]; inv[selectedSlot] = inv[at]; inv[at] = t; selectSlot(selectedSlot);
 }
+
+/* ---------- Dropped items: small spinning blocks that you pick up by walking over them ---------- */
+const drops = [];
+const dropGeoCache = {};
+function itemGeometry(id, size) { // a small textured cube, or a flat picture for torches, flowers, doors...
+  const shape = SHAPE[id];
+  if (shape === SH.cube || shape === SH.slab || shape === SH.water) {
+    const h = shape === SH.slab ? 0.5 : 1;
+    const g = new THREE.BoxGeometry(size, size * h, size);
+    const uv = g.attributes.uv, col = [];
+    for (let f = 0; f < 6; f++) {
+      const t = FACE_TILE[id * 6 + f], vMax = (f === 2 || f === 3) ? 1 : h;
+      const corners = [[0, vMax], [1, vMax], [0, 0], [1, 0]];
+      for (let k = 0; k < 4; k++) { uv.setXY(f * 4 + k, atlasU(t, corners[k][0]), atlasV(t, corners[k][1])); const s = FD[f].shade; col.push(s, s, s); }
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
+  }
+  const t = FACE_TILE[id * 6], g = new THREE.PlaneGeometry(size * 1.3, size * 1.3), uv = g.attributes.uv;
+  for (let k = 0; k < 4; k++) uv.setXY(k, atlasU(t, k % 2), atlasV(t, k < 2 ? 1 : 0));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(1), 3));
+  return g;
+}
+function dropItemFor(id) { return id === B.door_top ? B.door : id === B.water ? 0 : id; }
+function spawnDrop(id, x, y, z, count = 1) {
+  id = dropItemFor(id); if (!id) return;
+  if (drops.length > 250) removeDrop(0);
+  const geo = dropGeoCache[id] || (dropGeoCache[id] = itemGeometry(id, 0.25));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: atlasTex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  drops.push({ id, count, mesh, p: new THREE.Vector3(x, y, z), vx: (rand() - 0.5) * 2, vy: 3 + rand() * 1.5, vz: (rand() - 0.5) * 2, age: 0, spin: rand() * 6, lightT: 0 });
+}
+function removeDrop(i) { const d = drops[i]; scene.remove(d.mesh); d.mesh.material.dispose(); drops.splice(i, 1); }
+function updateDrops(dt) {
+  const p = player.pos;
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i], m = d.p;
+    d.age += dt;
+    const dx = p.x - m.x, dy = p.y + 0.8 - m.y, dz = p.z - m.z, dist = Math.hypot(dx, dy, dz);
+    if (d.age > 0.5 && dist < 2.4 && !player.riding && countSpace(d.id) > 0) { // pulled towards the King
+      const k = Math.min(1, dt * 10 / Math.max(dist, 0.3));
+      m.x += dx * k; m.y += dy * k; m.z += dz * k;
+      if (dist < 0.9) {
+        const left = addItem(d.id, d.count);
+        if (left < d.count) showItemName(`+${d.count - left} ${BLOCKS[d.id].label}`);
+        if (!left) { removeDrop(i); continue; } else d.count = left;
+      }
+    } else { // fall, land on blocks and bob gently
+      d.vy = Math.max(d.vy - 20 * dt, -20);
+      const ny = m.y + d.vy * dt, bx = Math.floor(m.x + d.vx * dt), bz = Math.floor(m.z + d.vz * dt);
+      if (!SOLID[getBlock(bx, Math.floor(m.y), bz)]) { m.x += d.vx * dt; m.z += d.vz * dt; } else { d.vx = d.vz = 0; }
+      if (d.vy < 0 && SOLID[getBlock(Math.floor(m.x), Math.floor(ny - 0.15), Math.floor(m.z))]) {
+        const by = Math.floor(ny - 0.15), b = shapeBox(getBlock(Math.floor(m.x), by, Math.floor(m.z)), 0);
+        m.y = by + b[4] + 0.15; d.vy = 0; d.vx *= 0.5; d.vz *= 0.5;
+      } else m.y = ny;
+      if (m.y < -10 || d.age > 300) { removeDrop(i); continue; }
+    }
+    d.spin += dt * 1.8;
+    d.mesh.rotation.y = d.spin;
+    d.mesh.position.set(m.x, m.y + (d.vy === 0 ? 0.1 + Math.sin(d.age * 3) * 0.07 : 0), m.z);
+    if ((d.lightT -= dt) <= 0) { // match the light where it lies
+      d.lightT = 0.3;
+      const l = getLight(Math.floor(m.x), Math.floor(m.y + 0.3), Math.floor(m.z)) / 15;
+      d.mesh.material.color.setScalar(Math.max(daylight, l * l * 1.1, 0.15));
+    }
+  }
+}
+function countSpace(id) { let n = 0; for (const s of inv) n += !s ? STACK : s.id === id ? STACK - s.count : 0; return n; }
 
 /* =====================================================================
    11. FIRST-PERSON HAND / HELD BLOCK
@@ -1769,7 +1846,7 @@ function buildHeldMesh(id) {
 }
 let bobPhase = 0;
 function updateHand(dt) {
-  if (hotbar[selectedSlot] !== heldId) buildHeldMesh(hotbar[selectedSlot]);
+  if (heldItemId() !== heldId) buildHeldMesh(heldItemId());
   if (swingT < 1) swingT = Math.min(1, swingT + dt / 0.28);
   const s = Math.sin(swingT * Math.PI), s2 = Math.sin(Math.sqrt(swingT) * Math.PI);
   const moving = (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD) && player.onGround && !player.riding;
@@ -1982,13 +2059,24 @@ function cycleCamera() {
    13. USER INTERFACE – hotbar, inventory, HUD, messages
    ===================================================================== */
 const $ = id => document.getElementById(id);
-// Item helpers (creative version, replaced by the real inventory later)
-function heldItemId() { return hotbar[selectedSlot] || 0; }
-function countItem(id) { return 999; }
-function removeItem(id, n) { return true; }
-function addItem(id, n) { return true; }
-const hotbar = [B.grass, B.dirt, B.stone, B.planks, B.glass, B.bricks, B.gold, B.torch, B.facts];
-let selectedSlot = 0;
+// ---------- Inventory: 36 slots ({ id, count }), slots 0-8 are the hotbar ----------
+const STACK = 64;
+const inv = new Array(36).fill(null);
+let selectedSlot = 0, cursorItem = null; // cursorItem = stack carried with the mouse in the inventory screen
+function heldItemId() { return inv[selectedSlot] ? inv[selectedSlot].id : 0; }
+function countItem(id) { let n = 0; for (const s of inv) if (s && s.id === id) n += s.count; return n; }
+function removeItem(id, n) { // takes from the selected slot first
+  if (countItem(id) < n) return false;
+  const order = [selectedSlot, ...inv.keys()];
+  for (const i of order) { const s = inv[i]; if (!s || s.id !== id || !n) continue; const t = Math.min(n, s.count); s.count -= t; n -= t; if (!s.count) inv[i] = null; }
+  renderHotbar(); saveDirty = true; return true;
+}
+function addItem(id, n) { // returns how many did NOT fit
+  for (const i of inv.keys()) { const s = inv[i]; if (s && s.id === id && s.count < STACK) { const t = Math.min(n, STACK - s.count); s.count += t; n -= t; if (!n) break; } }
+  for (const i of inv.keys()) { if (!n) break; if (!inv[i]) { const t = Math.min(n, STACK); inv[i] = { id, count: t }; n -= t; } }
+  renderHotbar(); if (inventoryOpen) renderInventory(); saveDirty = true;
+  return n;
+}
 const iconCache = {};
 function drawIso(g, id) {
   const top = FACE_TILE[id * 6 + 2], side = FACE_TILE[id * 6 + 4];
@@ -2017,64 +2105,71 @@ function blockIcon(id) {
   } else { const t = FACE_TILE[id * 6]; g.drawImage(atlasCanvas, (t % 16) * 16, (t >> 4) * 16, 16, 16, 6, 6, 52, 52); }
   return (iconCache[id] = c.toDataURL());
 }
-function slotHTML(id) { return id ? `<img src="${blockIcon(id)}">` : ''; }
+function slotHTML(s) { return s ? `<img src="${blockIcon(s.id)}">${s.count > 1 ? `<span class="cnt">${s.count}</span>` : ''}` : ''; }
 function renderHotbar() {
-  const hb = $('hotbar');
-  hb.innerHTML = hotbar.map((id, i) => `<div class="slot${i === selectedSlot ? ' sel' : ''}"><span class="num">${i + 1}</span>${slotHTML(id)}</div>`).join('');
-  $('invHotbar').innerHTML = hotbar.map((id, i) => `<div class="islot${i === selectedSlot ? ' sel' : ''}" data-hslot="${i}" data-id="${id}">${slotHTML(id)}</div>`).join('');
+  let h = '';
+  for (let i = 0; i < 9; i++) h += `<div class="slot${i === selectedSlot ? ' sel' : ''}"><span class="num">${i + 1}</span>${slotHTML(inv[i])}</div>`;
+  $('hotbar').innerHTML = h;
+  if (inventoryOpen) renderInventory();
 }
 let itemNameTimer = 0;
+function showItemName(text) { $('itemName').textContent = text; $('itemName').style.opacity = 1; itemNameTimer = 1.8; }
 function selectSlot(i) {
   selectedSlot = (i + 9) % 9; renderHotbar();
-  const id = hotbar[selectedSlot];
-  if (id) { $('itemName').textContent = BLOCKS[id].label; $('itemName').style.opacity = 1; itemNameTimer = 1.8; }
+  if (inv[selectedSlot]) showItemName(BLOCKS[inv[selectedSlot].id].label);
 }
-function buildInventory() {
-  const grid = $('invGrid');
-  grid.innerHTML = BLOCKS.filter(b => b.inv).map(b => `<div class="islot" data-id="${b.id}">${slotHTML(b.id)}</div>`).join('');
+// The inventory screen: 27 storage slots and the 9 hotbar slots, like a classic block game
+function renderInventory() {
+  const cell = i => `<div class="islot${i === selectedSlot ? ' sel' : ''}" data-slot="${i}">${slotHTML(inv[i])}</div>`;
+  let g = ''; for (let i = 9; i < 36; i++) g += cell(i);
+  $('invGrid').innerHTML = g;
+  let h = ''; for (let i = 0; i < 9; i++) h += cell(i);
+  $('invHotbar').innerHTML = h;
+  const ghost = $('dragGhost');
+  if (cursorItem) { ghost.innerHTML = slotHTML(cursorItem); ghost.classList.remove('hidden'); } else ghost.classList.add('hidden');
 }
-// Drag & drop between inventory grid and hotbar
-let drag = null;
-document.addEventListener('pointerdown', e => {
+// Left click: pick up / put down / merge / swap. Right click: take half / put one. Shift + click: move between hotbar and storage.
+document.addEventListener('mousedown', e => {
   if (!inventoryOpen) return;
-  const el = e.target.closest('.islot'); if (!el) return;
+  const el = e.target.closest && e.target.closest('.islot'); if (!el) return;
   e.preventDefault();
-  const id = +el.dataset.id, from = el.dataset.hslot !== undefined ? +el.dataset.hslot : -1;
-  if (!id && from < 0) return;
-  const ghost = document.createElement('img'); ghost.id = 'dragGhost'; ghost.src = id ? blockIcon(id) : '';
-  document.body.appendChild(ghost);
-  drag = { id, from, ghost, sx: e.clientX, sy: e.clientY, moved: false };
-  moveGhost(e);
-});
-function moveGhost(e) { if (drag) { drag.ghost.style.left = (e.clientX - 22) + 'px'; drag.ghost.style.top = (e.clientY - 22) + 'px'; } }
-document.addEventListener('pointermove', e => {
-  if (drag) { moveGhost(e); if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 5) drag.moved = true; }
-  if (inventoryOpen) {
-    const el = e.target.closest && e.target.closest('.islot'), tip = $('invTooltip');
-    if (el && +el.dataset.id) { tip.textContent = BLOCKS[+el.dataset.id].label; tip.classList.remove('hidden'); tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 10) + 'px'; }
-    else tip.classList.add('hidden');
+  const i = +el.dataset.slot, s = inv[i];
+  if (e.shiftKey && s && !cursorItem) {
+    const [a, b] = i < 9 ? [9, 36] : [0, 9];
+    for (let k = a; k < b && s.count; k++) { const t = inv[k]; if (t && t.id === s.id && t.count < STACK) { const m = Math.min(s.count, STACK - t.count); t.count += m; s.count -= m; } }
+    for (let k = a; k < b && s.count; k++) if (!inv[k]) { inv[k] = { id: s.id, count: s.count }; s.count = 0; }
+    if (!s.count) inv[i] = null;
+  } else if (e.button === 2) {
+    if (!cursorItem && s) { const half = Math.ceil(s.count / 2); cursorItem = { id: s.id, count: half }; s.count -= half; if (!s.count) inv[i] = null; }
+    else if (cursorItem && (!s || (s.id === cursorItem.id && s.count < STACK))) {
+      if (!s) inv[i] = { id: cursorItem.id, count: 1 }; else s.count++;
+      if (!--cursorItem.count) cursorItem = null;
+    }
+  } else {
+    if (!cursorItem) { cursorItem = s; inv[i] = null; }
+    else if (!s) { inv[i] = cursorItem; cursorItem = null; }
+    else if (s.id === cursorItem.id) { const m = Math.min(cursorItem.count, STACK - s.count); s.count += m; cursorItem.count -= m; if (!cursorItem.count) cursorItem = null; }
+    else { inv[i] = cursorItem; cursorItem = s; }
   }
+  saveDirty = true; renderHotbar(); renderInventory(); moveGhost(e);
 });
-document.addEventListener('pointerup', e => {
-  if (!drag) return;
-  drag.ghost.remove();
-  const el = document.elementFromPoint(e.clientX, e.clientY), slot = el && el.closest('[data-hslot]');
-  if (!drag.moved) { // simple click
-    if (drag.from >= 0) selectSlot(drag.from); else { hotbar[selectedSlot] = drag.id; selectSlot(selectedSlot); }
-  } else if (slot) {
-    const to = +slot.dataset.hslot;
-    if (drag.from >= 0) { const t = hotbar[to]; hotbar[to] = hotbar[drag.from]; hotbar[drag.from] = t; }
-    else hotbar[to] = drag.id;
-  } else if (drag.from >= 0 && !(el && el.closest('#invHotbar'))) hotbar[drag.from] = 0;
-  drag = null; renderHotbar(); saveDirty = true;
+function moveGhost(e) { const g = $('dragGhost'); g.style.left = (e.clientX - 22) + 'px'; g.style.top = (e.clientY - 22) + 'px'; }
+document.addEventListener('mousemove', e => {
+  if (!inventoryOpen) return;
+  moveGhost(e);
+  const el = e.target.closest && e.target.closest('.islot'), tip = $('invTooltip'), s = el && inv[+el.dataset.slot];
+  if (s && !cursorItem) { tip.textContent = `${BLOCKS[s.id].label} (${s.count})`; tip.classList.remove('hidden'); tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 10) + 'px'; }
+  else tip.classList.add('hidden');
 });
 function openInventory() {
-  inventoryOpen = true; $('inventory').classList.remove('hidden'); renderHotbar();
+  inventoryOpen = true; $('inventory').classList.remove('hidden'); renderInventory();
   for (const k in keys) keys[k] = false;
   mouseLeft = false;
   document.exitPointerLock();
 }
+function stowCursor() { if (cursorItem) { const left = addItem(cursorItem.id, cursorItem.count); if (left) spawnDrop(cursorItem.id, player.pos.x, player.pos.y + 1.2, player.pos.z, left); cursorItem = null; } $('dragGhost').classList.add('hidden'); }
 function closeInventory() {
+  stowCursor();
   inventoryOpen = false; $('inventory').classList.add('hidden'); $('invTooltip').classList.add('hidden');
   lockPointer();
 }
@@ -2110,7 +2205,7 @@ function writeSave() {
     const data = {
       v: 1, changes: [...changes].map(([k, v]) => [k, v[0], v[1]]),
       player: { x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, pitch: player.pitch, flying: player.flying },
-      stats: S, hotbar, time: dayTime, seen: citizens.filter(c => c.seen).map(c => c.idx), questsDone: citizens.filter(c => c.quest && c.quest.done).map(c => c.idx),
+      stats: S, inv: inv.map(s => s ? [s.id, s.count] : 0), time: dayTime, seen: citizens.filter(c => c.seen).map(c => c.idx), questsDone: citizens.filter(c => c.quest && c.quest.done).map(c => c.idx),
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
   } catch (e) { console.warn('Save failed', e); }
@@ -2738,7 +2833,7 @@ document.addEventListener('keydown', e => {
     else if (e.code.startsWith('Digit')) { const b = document.querySelectorAll('.dlg-btn')[+e.code.slice(5) - 1]; if (b) dialogAction(b.dataset.act); }
     return;
   }
-  if (e.code === 'Escape' && inventoryOpen) { inventoryOpen = false; $('inventory').classList.add('hidden'); showPause(); return; }
+  if (e.code === 'Escape' && inventoryOpen) { stowCursor(); inventoryOpen = false; $('inventory').classList.add('hidden'); showPause(); return; }
   if (!playing) return;
   if (['Space', 'Tab', 'ControlLeft', 'KeyW', 'KeyS', 'KeyD', 'KeyA'].includes(e.code)) e.preventDefault();
   if (e.repeat) { keys[e.code] = true; return; }
@@ -2789,6 +2884,7 @@ function frame(now) {
   updateLookCitizen();
   updateBreaking(dt);
   updateParticles(dt);
+  updateDrops(dt);
   updateHand(dt);
   updateChunks(6, dt);
   updateUITimers(dt);
@@ -2817,10 +2913,10 @@ function startGame() {
   if (save) {
     if (save.player) { player.pos.set(save.player.x, save.player.y, save.player.z); player.yaw = save.player.yaw; player.pitch = save.player.pitch; player.flying = !!save.player.flying; }
     if (save.stats) Object.assign(S, save.stats);
-    if (save.hotbar) save.hotbar.forEach((id, i) => hotbar[i] = id);
+    if (save.inv) save.inv.forEach((s, i) => { if (s && BLOCKS[s[0]]) inv[i] = { id: s[0], count: s[1] }; });
     if (typeof save.time === 'number') dayTime = save.time;
   }
-  buildInventory(); renderHotbar();
+  renderHotbar();
   updateCamera(0); updateSky(0);
   // build the chunks around the player right away
   const pcx = Math.floor(player.pos.x / 16), pcz = Math.floor(player.pos.z / 16);
@@ -2828,7 +2924,7 @@ function startGame() {
   worldReady = true;
   const cta = $('cta'); cta.textContent = 'Click to rule'; cta.classList.remove('loading');
   // debug helpers for the browser console (e.g. __endo.player.pos)
-  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, hotbar, getMeta, changes, writeSave, openInventory, openDialog, dialogAction, closeDialog, get lookCitizen() { return lookCitizen; }, get dialogOpen() { return dialogOpen; }, setTime: t => dayTime = t, cycleCamera, get camMode() { return camMode; }, get kingModel() { return kingModel; } };
+  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, inv, addItem, countItem, spawnDrop, drops, selectSlot, closeInventory, getMeta, changes, writeSave, openInventory, openDialog, dialogAction, closeDialog, get lookCitizen() { return lookCitizen; }, get dialogOpen() { return dialogOpen; }, setTime: t => dayTime = t, cycleCamera, get camMode() { return camMode; }, get kingModel() { return kingModel; } };
 }
 setTimeout(startGame, 50);
 requestAnimationFrame(frame);
