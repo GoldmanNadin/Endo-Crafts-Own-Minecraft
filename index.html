@@ -251,6 +251,15 @@ defBlock('flower_yellow', { label: 'Yellow Flower', all: 'flower_yellow', shape:
 defBlock('tall_grass', { label: 'Tall Grass', all: 'tall_grass', shape: 'cross', hard: 0.05 });
 defBlock('tinted_glass', { label: 'Tinted Glass', all: 'tinted_glass', hard: 0.4 });
 defBlock('steel', { label: 'Steel Block', all: 'steel', hard: 1.6 });
+// --- Blocks added for the Kingdom update (added at the end so old saves keep working) ---
+defBlock('wool_green', { label: 'Green Wool', all: 'wool_green', hard: 0.4 });
+defBlock('wool_brown', { label: 'Brown Wool', all: 'wool_brown', hard: 0.4 });
+defBlock('bookshelf', { label: 'Bookshelf', top: 'planks', side: 'bookshelf', bottom: 'planks', hard: 0.9 });
+defBlock('cake', { label: 'Cake', top: 'cake_top', side: 'cake_side', bottom: 'cake_bottom', shape: 'slab', hard: 0.3 });
+defBlock('melon', { label: 'Melon', top: 'melon_top', side: 'melon_side', bottom: 'melon_top', hard: 0.6 });
+defBlock('bread', { label: 'Bread', all: 'bread', shape: 'cross', hard: 0.05 });
+defBlock('roast', { label: 'Roast Chicken', all: 'roast', shape: 'cross', hard: 0.05 });
+defBlock('fire', { label: 'Fireplace Fire', all: 'fire', shape: 'cross', hard: 0.05, light: 15 });
 
 // Shape codes and fast lookup tables (indexed by block id)
 const SH = { none: 0, cube: 1, slab: 2, torch: 3, door: 4, rail: 5, cross: 6, water: 7 };
@@ -472,6 +481,59 @@ tile('steel', (s, r) => {
   fillN(s, r, C(0xa7aeb6), 5);
   for (let i = 0; i < 16; i++) { s(i, 0, [200, 206, 212]); s(0, i, [200, 206, 212]); s(i, 15, [110, 116, 124]); s(15, i, [110, 116, 124]); }
   for (const [x, y] of [[3, 3], [12, 3], [3, 12], [12, 12]]) { s(x, y, [226, 230, 236]); s(x + 1, y + 1, [96, 102, 110]); }
+});
+// --- Textures for the Kingdom update ---
+const paintWool = col => (s, r) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) s(x, y, (x * 3 + y * 5) % 7 === 0 ? J(mul(C(col), 0.86), 4, r) : J(C(col), 7, r)); };
+tile('wool_green', paintWool(0x2f6b2a));
+tile('wool_brown', paintWool(0x6e4a2a));
+tile('bookshelf', (s, r) => {
+  const books = [0xa83232, 0x3256a8, 0x2f8a3a, 0xd8b03a, 0x6a3a9a, 0x8a5a2a, 0x2a8a8a];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) s(x, y, J(C(0x9c7442), 6, r));
+  for (const [y0, y1] of [[2, 6], [9, 13]]) {
+    let x = 1;
+    while (x < 15) {
+      const w = 1 + (r() < 0.4 ? 1 : 0), col = C(pick(books, r)), top = y0 + (r() < 0.3 ? 1 : 0);
+      for (let xx = x; xx < Math.min(15, x + w); xx++) for (let y = top; y <= y1; y++) s(xx, y, J(y === top ? mul(col, 1.2) : col, 6, r));
+      x += w + (r() < 0.15 ? 1 : 0);
+    }
+  }
+  for (let x = 0; x < 16; x++) for (const y of [0, 7, 8, 15]) s(x, y, J(C(0x6e4e2a), 5, r));
+});
+tile('cake_top', (s, r) => { fillN(s, r, C(0xf6f1e8), 4); for (const [x, y] of [[4, 4], [11, 4], [8, 8], [4, 12], [11, 12]]) { s(x, y, [210, 30, 40]); s(x + 1, y, [240, 70, 70]); } });
+tile('cake_side', (s, r) => {
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const ry = y % 8;
+    s(x, y, ry < 2 || (ry === 2 && (x * 7) % 5 < 2) ? J(C(0xf6f1e8), 4, r) : ry === 5 ? J(C(0xf0c8d8), 4, r) : J(C(0xb0723c), 7, r));
+  }
+});
+tile('cake_bottom', (s, r) => fillN(s, r, C(0xa0683a), 6));
+tile('melon_side', (s, r) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) s(x, y, J(C(x % 4 < 2 ? 0x5a9a2a : 0x3a6a1a), 6, r)); });
+tile('melon_top', (s, r) => { fillN(s, r, C(0x5a9a2a), 8); for (let i = 5; i < 11; i++) { s(i, 7, [60, 100, 30]); s(7, i, [60, 100, 30]); } });
+tile('bread', (s, r) => {
+  fillClear(s);
+  for (let y = 8; y < 15; y++) for (let x = 1; x < 15; x++) {
+    const dx = (x - 7.5) / 7, dy = (y - 11.5) / 3.6;
+    if (dx * dx + dy * dy <= 1) s(x, y, J(C(y < 10 ? 0xd8a04a : 0xb07030), 8, r));
+  }
+  for (const x of [4, 7, 10]) { s(x, 9, [245, 220, 150]); s(x + 1, 10, [245, 220, 150]); }
+});
+tile('roast', (s, r) => {
+  fillClear(s);
+  for (let y = 6; y < 15; y++) for (let x = 2; x < 13; x++) {
+    const dx = (x - 7) / 5.2, dy = (y - 10.5) / 4.2;
+    if (dx * dx + dy * dy <= 1) s(x, y, J(C(y < 9 ? 0xc87a30 : 0xa05a20), 9, r));
+  }
+  for (let i = 0; i < 4; i++) { s(12 + (i >> 1), 6 - i, [240, 236, 220]); s(13 + (i >> 1), 6 - i, [220, 214, 196]); }
+});
+tile('fire', (s, r) => {
+  fillClear(s);
+  for (let x = 1; x < 15; x++) {
+    const h = 6 + (r() * 8 | 0) - Math.abs(x - 7.5) * 0.4;
+    for (let y = 15; y > 15 - h; y--) {
+      const t = (15 - y) / h;
+      s(x, y, t < 0.35 ? [255, 236, 120] : t < 0.7 ? [255, 160, 40] : [220, 60, 20]);
+    }
+  }
 });
 
 // Face tile lookup: FACE_TILE[id * 6 + face]
@@ -974,6 +1036,90 @@ function genCountryside(rng) {
   G(best[0], best[2] + 1, best[1], B.facts); G(best[0] + 1, best[2] + 1, best[1], B.torch);
 }
 
+// ---------- Inside the Royal Residence ----------
+// Floors: ground floor feet at y35, first floor at y41, second floor at y46.
+// West wing x121-137, centre x139-153, east wing x155-171 (walls at x138 and x154).
+const THRONE = { x: 123, y: 36, z: 20 };     // the throne seat block
+const GALLERY_STATUE = { x: 163.5, y: 41.5, z: 20.5 };
+function chandelier(x, y, z, flat = false) { // y = highest air block of the room
+  if (flat) { // low rooms: a glowing glass and gold ring right under the ceiling
+    G(x, y, z, B.lamp);
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (dx || dz) G(x + dx, y, z + dz, dx && dz ? B.gold : B.glass);
+    return;
+  }
+  G(x, y, z, B.gold); G(x, y - 1, z, B.glass);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { G(x + dx, y - 1, z + dz, B.glass); G(x + dx, y, z + dz, B.torch); }
+}
+function stairRun(x0, x1, zStart, y0, steps) { // half-block steps going north (-z)
+  for (let i = 0; i < steps; i++) {
+    const z = zStart - i, top = y0 + 0.5 * (i + 1), fy = Math.floor(top);
+    for (let x = x0; x <= x1; x++) { if (fy - 1 >= y0) fill(x, y0, z, x, fy - 1, z, B.marble); if (top % 1) G(x, fy, z, B.stone_slab); }
+  }
+}
+function woolBanner(x, y, z) { G(x, y + 3, z, B.gold); fill(x, y, z, x, y + 2, z, B.wool_green); G(x, y + 1, z, B.gold); }
+function furnishResidence() {
+  // room walls with doorways on every floor
+  for (const [fy, hgt, doorW, doorE] of [[35, 5, 19, 19], [41, 4, 13, 13], [46, 4, 13, 19]]) {
+    for (const [wx, dz] of [[138, doorW], [154, doorE]]) {
+      fill(wx, fy, 11, wx, fy + hgt - 1, 29, B.marble);
+      fill(wx, fy, dz, wx, fy + 2, dz + 2, 0); fill(wx, fy + 3, dz, wx, fy + 3, dz + 2, B.gold);
+    }
+  }
+  // ===== Ground floor: entrance hall =====
+  for (const x of [142, 149]) for (const z of [14, 19, 24]) fill(x, 35, z, x, 39, z, B.gold);   // golden pillars
+  chandelier(146, 39, 16); chandelier(146, 39, 24);
+  fill(151, 40, 18, 153, 40, 23, 0); stairRun(151, 153, 28, 35, 12);                          // big staircase up
+  for (let z = 18; z <= 24; z++) G(150, 41, z, B.glass); fill(151, 41, 24, 153, 41, 24, B.glass);
+  G(140, 35, 14, B.facts);
+  // ===== Ground floor: throne room =====
+  fill(126, 34, 19, 137, 34, 21, B.wool_red); fill(126, 34, 18, 137, 34, 18, B.gold); fill(126, 34, 22, 137, 34, 22, B.gold);
+  fill(122, 35, 15, 125, 35, 25, B.marble);                                                  // raised platform
+  for (let z = 15; z <= 25; z++) { G(125, 35, z, z % 2 ? B.gold : B.marble); G(126, 35, z, z >= 18 && z <= 22 ? B.stone_slab : 0); }
+  G(THRONE.x, THRONE.y, THRONE.z, B.wool_red);                                                // the golden throne
+  G(123, 36, 19, B.gold); G(123, 36, 21, B.gold);
+  fill(122, 36, 19, 122, 38, 21, B.gold); G(122, 39, 20, B.wool_red);
+  for (const x of [126, 130, 134]) { woolBanner(x, 36, 11); woolBanner(x, 36, 29); }
+  chandelier(130, 39, 20);
+  // ===== Ground floor: banquet hall =====
+  fill(158, 35, 19, 168, 35, 20, B.wool_white);                                                // long table
+  const foods = [B.cake, B.bread, B.roast, B.melon, 0, B.bread, B.cake, B.roast];
+  for (let x = 158; x <= 168; x++) for (const z of [19, 20]) { const f = foods[(x * 3 + z) % foods.length]; if (f) G(x, 36, z, f); }
+  for (let x = 159; x <= 167; x += 2) { G(x, 35, 18, B.wood_slab); fill(x, 35, 17, x, 36, 17, B.planks); G(x, 35, 21, B.wood_slab); fill(x, 35, 22, x, 36, 22, B.planks); }
+  G(157, 35, 20, B.wood_slab); fill(156, 35, 20, 156, 37, 20, B.gold); G(169, 35, 19, B.wood_slab); fill(170, 35, 19, 170, 37, 19, B.gold);
+  chandelier(160, 39, 20); chandelier(166, 39, 19);
+  for (const x of [158, 163, 168]) { woolBanner(x, 36, 11); }
+  // ===== First floor: royal bedroom =====
+  fill(129, 40, 15, 135, 40, 21, B.wool_purple);                                              // rug
+  fill(124, 41, 17, 126, 41, 21, B.wool_red); fill(124, 41, 17, 126, 41, 17, B.wool_white);   // bed with pillows
+  for (const [x, z] of [[123, 16], [127, 16], [123, 22], [127, 22]]) fill(x, 41, z, x, 43, z, B.gold);
+  fill(123, 44, 16, 127, 44, 22, B.wool_red);                                                 // canopy
+  for (let x = 123; x <= 127; x++) { G(x, 44, 16, B.gold); G(x, 44, 22, B.gold); }
+  fill(130, 41, 11, 131, 43, 12, B.planks); fill(133, 41, 11, 134, 43, 12, B.planks);         // wardrobes
+  for (const x of [130, 131, 133, 134]) G(x, 43, 12, B.log);
+  fill(121, 40, 23, 122, 44, 27, B.bricks); fill(121, 41, 24, 122, 42, 26, 0); G(121, 41, 25, B.fire); // fireplace
+  chandelier(130, 44, 25, true);
+  // ===== First floor: landing =====
+  fill(139, 45, 20, 141, 45, 25, 0); stairRun(139, 141, 28, 41, 10);                         // stairs to the library
+  for (let z = 20; z <= 26; z++) G(142, 46, z, B.glass); fill(139, 46, 26, 141, 46, 26, B.glass);
+  chandelier(146, 44, 20, true);
+  // ===== First floor: gallery =====
+  G(163, 41, 20, B.stone_slab);                                                               // statue pedestal
+  chandelier(159, 44, 15, true); chandelier(168, 44, 25, true);
+  // ===== Second floor: library with reading corner =====
+  fill(123, 46, 11, 137, 48, 11, B.bookshelf); fill(123, 46, 29, 137, 48, 29, B.bookshelf); fill(121, 46, 13, 121, 48, 27, B.bookshelf);
+  for (const z of [15, 18, 22, 25]) fill(125, 46, z, 130, 47, z, B.bookshelf);
+  fill(133, 45, 21, 137, 45, 27, B.wool_purple);                                              // reading corner
+  G(134, 46, 23, B.wool_red); G(134, 47, 22, B.wool_red); G(134, 46, 22, B.wool_red);         // armchairs
+  G(136, 46, 23, B.wool_red); G(136, 47, 22, B.wool_red); G(136, 46, 22, B.wool_red);
+  G(135, 46, 25, B.planks); G(135, 47, 25, B.torch);                                          // little table with a reading light
+  chandelier(129, 49, 20, true);
+  // ===== Second floor: centre and servants' rooms =====
+  fill(145, 45, 15, 149, 45, 24, B.wool_red); chandelier(147, 49, 19, true);
+  for (let x = 157; x <= 169; x += 4) { G(x, 46, 12, B.wool_white); G(x, 46, 13, B.wool_blue); }
+  G(163, 46, 22, B.planks); G(162, 46, 22, B.wood_slab); G(164, 46, 22, B.wood_slab);
+  chandelier(163, 49, 18, true);
+}
+
 // ---------- The Royal Residence ----------
 function genVilla(rng) {
   const Y = 35; // floor level of the villa
@@ -1035,10 +1181,8 @@ function genVilla(rng) {
   }
   fill(146, Y + 26, 20, 146, Y + 27, 20, B.gold);
   STATS_GEN.villaTop = Y + 27;
-  // throne room
+  // red carpet through the entrance hall
   fill(145, Y - 1, bz0 + 1, 147, Y - 1, bz1, B.wool_red);
-  G(146, Y, 12, B.gold); fill(146, Y, 11, 146, Y + 3, 11, B.gold); G(145, Y, 12, B.wool_purple); G(147, Y, 12, B.wool_purple);
-  G(140, Y, 14, B.facts);
   // entrance with golden frame
   fill(145, Y, bz1, 147, Y + 3, bz1, 0);
   fill(144, Y, bz1, 144, Y + 4, bz1, B.gold); fill(148, Y, bz1, 148, Y + 4, bz1, B.gold); fill(144, Y + 4, bz1, 148, Y + 4, bz1, B.gold);
@@ -1084,6 +1228,7 @@ function genVilla(rng) {
       if (i % 7 === 3) { fill(x, fy, z, x, fy + 2, z, B.steel); G(x, fy + 3, z, B.lamp); fill(x, fy + 4, z, x, fy + 8, z, 0); }
     }
   }
+  furnishResidence();
   reserve(100, 4, 192, 54); reserve(140, 53, 148, 84);
 }
 
@@ -1544,7 +1689,7 @@ function updatePlayer(dt) {
 }
 const eyePos = new THREE.Vector3(), lookDir = new THREE.Vector3(), _camDir = new THREE.Vector3();
 function updateCamera(dt) {
-  const eye = player.riding ? 1.25 : (player.sneaking ? 1.45 : 1.62);
+  const eye = player.riding || player.sitting ? 1.25 : (player.sneaking ? 1.45 : 1.62);
   eyePos.set(player.pos.x, player.pos.y + eye, player.pos.z);
   const cp = Math.cos(player.pitch);
   lookDir.set(-Math.sin(player.yaw) * cp, Math.sin(player.pitch), -Math.cos(player.yaw) * cp);
@@ -1663,7 +1808,7 @@ let target = null;           // block the player is looking at
 let breakProgress = 0, breakKey = '';
 let mouseLeft = false;
 function updateTarget() {
-  target = player.riding ? null : raycast(eyePos, lookDir, REACH);
+  target = player.riding || player.sitting ? null : raycast(eyePos, lookDir, REACH);
   if (target) { outline.visible = true; placeBoxMesh(outline, target.box, 0.004); }
   else outline.visible = false;
 }
@@ -2015,13 +2160,13 @@ function updateKingModel(dt) {
   if (!m.root.visible) return;
   const p = player.pos, t = performance.now() / 1000;
   const speed = player.riding ? 0 : Math.hypot(player.vel.x, player.vel.z);
-  m.root.position.set(p.x, p.y + (player.riding ? -0.05 : 0), p.z);
+  m.root.position.set(p.x, p.y + (player.riding || player.sitting ? -0.05 : 0), p.z);
   m.root.rotation.y = player.yaw + Math.PI;
   const k = Math.min(1, dt * 12);
   if (player.onGround && speed > 0.3) walkPhase += dt * speed * 2.0;
   let swing = player.onGround || player.inWater ? Math.sin(walkPhase) * Math.min(1, speed / 4.4) * 0.8 : 0;
   let legL = swing, legR = -swing, armL = -swing * 0.75, armR = swing * 0.75;
-  if (player.riding) { legL = legR = -1.45; armL = armR = -0.3; }
+  if (player.riding || player.sitting) { legL = legR = -1.45; armL = armR = -0.3; }
   else if (player.flying) { legL = legR = 0.15; armL = armR = 0.2; }
   if (swingT < 1) armR = -1.6 * Math.sin(swingT * Math.PI);
   m.legL.rotation.x += (legL - m.legL.rotation.x) * k; m.legR.rotation.x += (legR - m.legR.rotation.x) * k;
@@ -2358,6 +2503,7 @@ const LINES = {
   farmer: ['Please bless my wheat, Your Majesty!', 'All hail King Endo!', 'The crops grow better when you visit!', 'Our beloved king, in OUR village!', 'Best king ever, no cap', 'Fresh bread for you, sir?'],
   staff: ['Your train is ready, Your Majesty!', 'No ticket needed for you, sir!', 'All hail King Endo!', 'The Endo Express is always on time for you!', 'Mind the gap, Your Majesty!'],
   guard: ['The Royal Residence is secure, Your Majesty!', 'All hail King Endo!', 'Nobody gets past us, sir!', 'Salute! Our beloved king!'],
+  servant: ['Welcome home, Your Majesty.', 'Shall I bring some tea, Your Majesty?', 'The royal bed is made, Your Majesty.', 'Dinner is served at seven, Your Majesty.', 'Everything is polished, Your Majesty.'],
   fan: ['All hail King Endo!', 'Our beloved king!', 'Can I get an autograph?', 'Best king ever, no cap', 'Your garden is beautiful, sir!', 'We waited all day to see you!'],
 };
 const CHEERS = ['ENDO! ENDO! ENDO!', 'Speech! Speech!', 'We love you, Your Majesty!', 'Long live King Endo!', 'Best king ever!', 'Wave at us, sir!', 'Hooray!!!', 'Our beloved king!'];
@@ -2381,6 +2527,10 @@ function skinFor(kind, r) {
   if (kind === 'guard') {
     o.shirt = 0xb01e2a; o.pants = 0x15151a; o.sleeve = 11; o.cuff = 0xffd447; o.shoes = 0x111111; o.hairStyle = 'short';
     o.detail = (px, rect) => { rect(20, 30, 8, 1, 0xffd447, 0); for (const y of [21, 23, 25, 27]) px(24, y, 0xffd447, 0); rect(16, 20, 4, 2, 0xffd447, 0); rect(28, 20, 4, 2, 0xffd447, 0); };
+  }
+  if (kind === 'servant') { // black tailcoat, white shirt and a golden bow tie
+    o.shirt = 0x1a1a22; o.pants = 0x1a1a22; o.shoes = 0x111111; o.sleeve = 11; o.cuff = 0xf4f4f4;
+    o.detail = (px, rect) => { rect(22, 20, 4, 9, 0xf4f4f4, 0); rect(22, 20, 4, 1, 0xffd447, 0); px(23, 21, 0xffd447, 0); px(24, 21, 0xffd447, 0); };
   }
   if (kind === 'fan') {
     o.shirt = pick([0x6a2fd0, 0x4b1f8f, 0xffd447], r);
@@ -2423,7 +2573,9 @@ const CITIZEN_GROUPS = [
   { kind: 'farmer', n: 9, rect: [556, 112, 636, 224], y: GROUND + 1 },
   { kind: 'fan', n: 12, rect: [133, 38, 159, 51], y: 35 },
 ];
-const GUARD_POSTS = [[140.5, 50.5], [148.5, 50.5], [142.5, 32.5], [150.5, 32.5]];
+const GUARD_POSTS = [[140.5, 50.5, 0], [148.5, 50.5, 0], [142.5, 32.5, 0], [150.5, 32.5, 0],
+  [128.5, 17.5, 0], [133.5, 17.5, 0], [128.5, 23.5, Math.PI], [133.5, 23.5, Math.PI]];  // throne room
+const SERVANT_ROOMS = [[127, 13, 136, 28, 35, 2], [139, 12, 150, 28, 35, 2], [155, 12, 171, 28, 35, 2], [128, 13, 137, 28, 41, 1], [155, 12, 171, 28, 41, 1], [132, 13, 137, 28, 46, 1]];
 let onBalcony = false, seenCount = 0;
 function spawnCitizens(save) {
   const r = mulberry32(777);
@@ -2442,7 +2594,11 @@ function spawnCitizens(save) {
       break;
     }
   }
-  for (const [x, z] of GUARD_POSTS) add('guard', x, 35, z, null, 0);
+  for (const [x, z, yaw] of GUARD_POSTS) add('guard', x, 35, z, null, yaw);
+  for (const [x0, z0, x1, z1, y, n] of SERVANT_ROOMS) for (let i = 0; i < n; i++) for (let t = 0; t < 200; t++) {
+    const x = Math.floor(x0 + r() * (x1 - x0 + 1)), z = Math.floor(z0 + r() * (z1 - z0 + 1));
+    if (citizenFree(x, y, z)) { add('servant', x + 0.5, y, z + 0.5, [x0, z0, x1, z1], r() * 6); break; }
+  }
   if (save && save.seen) for (const i of save.seen) if (citizens[i]) citizens[i].seen = true;
   if (save && save.questsDone) for (const i of save.questsDone) if (citizens[i] && citizens[i].quest) citizens[i].quest.done = true;
   seenCount = citizens.filter(c => c.seen).length;
@@ -2531,6 +2687,7 @@ function updateCitizen(c, dt) {
     case 'react': { // reaction to the King in a conversation
       c.yaw = Math.atan2(dx, dz); c.animT += dt; anim = c.anim;
       if (anim === 'jump') { c.jump = Math.abs(Math.sin(c.animT * 7)) * 0.5; armsUp = 1; }
+      if (anim === 'salute') salute = 1;
       if (anim === 'bow') bow = c.animT < 2 ? Math.sin(c.animT / 2 * Math.PI) * 1.1 : 0;
       c.timer -= dt;
       if (c.timer <= 0) { c.state = talkTarget === c ? 'talk' : 'walk'; c.timer = 1.5; c.cooldown = 8; }
@@ -2606,11 +2763,15 @@ const JOBS = {
   'Station Master': { greet: 'Welcome to Endo Central Station, Your Majesty!', how: 'Very well! No train has ever been late in this kingdom.', want: ['gravel', 6] },
   'Conductor':      { greet: 'Tickets please! Oh... Your Majesty never needs one!', how: 'Wonderful, thank you for asking!', want: null },
   'Fan Club Leader':{ greet: 'The Royal Fan Club has 12 members and 12 golden badges!', how: 'Fantastic! We are planning a parade for you!', want: ['glass', 2] },
+  'Butler':         { greet: 'Welcome home, Your Majesty. May I take your crown?', how: 'Splendid, Your Majesty. The silver is polished.', want: ['glass', 4] },
+  'Maid':           { greet: 'Every room of the Royal Residence is spotless, Your Majesty!', how: 'Very well! I found 3 lost socks under the throne.', want: ['wool_white', 3] },
+  'Royal Chef':     { greet: 'The royal feast is almost ready, Your Majesty!', how: 'Wonderful! The cake turned out perfectly golden.', want: ['wheat', 5] },
+  'Housekeeper':    { greet: 'The Royal Residence has 3 floors and 0 dust, Your Majesty.', how: 'Busy, but happy to serve!', want: ['planks', 6] },
   'Royal Guard':    { greet: 'God save the King!', how: 'On duty, Your Majesty!', want: null },
 };
 const JOBS_BY_KIND = {
   citizen: ['Baker', 'Gardener', 'Tourist', 'Teacher', 'Painter', 'Musician', 'Shopkeeper', 'Postman', 'Librarian', 'Chef', 'Builder', 'Mason', 'Florist'],
-  farmer: ['Farmer'], staff: ['Train Driver', 'Station Master', 'Conductor'], fan: ['Gardener', 'Tourist', 'Florist', 'Fan Club Leader'], guard: ['Royal Guard'],
+  servant: ['Butler', 'Maid', 'Royal Chef', 'Housekeeper'], farmer: ['Farmer'], staff: ['Train Driver', 'Station Master', 'Conductor'], fan: ['Gardener', 'Tourist', 'Florist', 'Fan Club Leader'], guard: ['Royal Guard'],
 };
 const QUEST_REWARDS = [['gold', 2], ['torch', 8], ['lamp', 2], ['glass', 6], ['wool_red', 6], ['bricks', 8]];
 const WAVE_LINES = ['*waves back happily*', 'Hello, Your Majesty! *waves*', 'The King waved at ME! Best day ever!', 'Hi hi hi! *waves with both hands*'];
@@ -2628,7 +2789,7 @@ const _cRay = new THREE.Vector3();
 function findLookCitizen() { // which citizen is under the crosshair?
   let best = null, bestT = 5.5;
   if (target) bestT = Math.min(bestT, target.t);
-  if (player.riding || dialogOpen) return null;
+  if (player.riding || player.sitting || dialogOpen) return null;
   for (const c of citizens) {
     if (!c.parts.root.visible || Math.abs(c.x - eyePos.x) > 7 || Math.abs(c.z - eyePos.z) > 7) continue;
     const r = rayBox(eyePos, lookDir, [c.x - 0.35, c.y + c.jump, c.z - 0.35, c.x + 0.35, c.y + c.jump + (c.tall || 1.95), c.z + 0.35]);
@@ -2727,6 +2888,111 @@ function updateHUDExtra() {
   $('approvalSub').textContent = ap >= 100 ? `Loyal subjects: ${seenCount}/${total} - The whole kingdom loves you!` : `Loyal subjects: ${seenCount}/${total} - Gifts & favors: +${S.favor}`;
 }
 function afterWorldGenerated(save) { spawnCitizens(save); }
+
+/* =====================================================================
+   16b. ROYAL RESIDENCE – paintings, golden statue, sitting on the throne
+   ===================================================================== */
+// Pixel-art paintings for the gallery (each painter draws on a 48 x 32 canvas)
+const pp = (g, x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+const PAINTINGS = [
+  ['The King', (g, w, h) => {
+    pp(g, 0, 0, w, h, '#2a1450');
+    for (let y = 0; y < h; y += 4) pp(g, 0, y, w, 2, '#341a60');
+    const face = ENDO_SKIN.face, ox = 12, oy = 7;
+    face.forEach((row, y) => { for (let x = 0; x < 8; x++) pp(g, ox + x * 3, oy + y * 3, 3, 3, '#' + (ENDO_PALETTE[row[x]] || 0).toString(16).padStart(6, '0')); });
+    pp(g, ox - 1, oy - 3, 26, 3, '#ffd447'); for (const x of [0, 6, 11, 17, 23]) pp(g, ox - 1 + x, oy - 6, 3, 3, '#ffd447');
+    pp(g, ox + 11, oy - 2, 3, 1, '#d01818');
+  }],
+  ['Endo Mountains', (g, w, h) => {
+    for (let y = 0; y < h; y++) pp(g, 0, y, w, 1, `rgb(${110 + y * 3},${170 + y * 2},255)`);
+    pp(g, 36, 4, 6, 6, '#ffe066');
+    for (const [cx, hw, top] of [[12, 14, 8], [30, 16, 5], [44, 10, 12]]) for (let y = top; y < 26; y++) { const s = (y - top) * hw / (26 - top); pp(g, cx - s, y, s * 2, 1, y < top + 4 ? '#ffffff' : '#7a8290'); }
+    pp(g, 0, 24, w, 8, '#4c9a3c'); pp(g, 0, 28, w, 4, '#3d7f30');
+  }],
+  ['The Endo Express', (g, w, h) => {
+    pp(g, 0, 0, w, h, '#8fd0ff'); pp(g, 0, 22, w, 10, '#5aa548'); pp(g, 0, 23, w, 2, '#7a6a5a');
+    for (let x = 0; x < w; x += 3) pp(g, x, 25, 1, 1, '#4a3a2a');
+    for (const [x, l] of [[3, 12], [16, 14], [31, 12]]) { pp(g, x, 12, l, 10, '#6a2fd0'); pp(g, x, 17, l, 1, '#ffd447'); for (let k = 2; k < l - 2; k += 4) pp(g, x + k, 13, 2, 3, '#cfe8ff'); pp(g, x + 2, 22, 2, 2, '#222'); pp(g, x + l - 4, 22, 2, 2, '#222'); }
+    pp(g, 40, 6, 6, 3, '#ffffff'); pp(g, 8, 4, 8, 3, '#ffffff');
+  }],
+  ['Sunset over the River', (g, w, h) => {
+    for (let y = 0; y < 18; y++) pp(g, 0, y, w, 1, `rgb(255,${120 + y * 5},${60 + y * 4})`);
+    pp(g, 18, 10, 12, 8, '#ffe27a'); pp(g, 0, 16, w, 3, '#5a3a5a');
+    for (let y = 19; y < h; y++) pp(g, 0, y, w, 1, y % 2 ? '#3a6ab0' : '#2f5a98');
+    for (let y = 20; y < h; y += 3) pp(g, 20 + (y % 5), y, 8, 1, '#ffcf6a');
+  }],
+  ['The Golden Statue', (g, w, h) => {
+    pp(g, 0, 0, w, h, '#9fd8ff'); pp(g, 0, 26, w, 6, '#d8d8d8'); pp(g, 14, 22, 20, 4, '#f4f4f4');
+    pp(g, 20, 6, 8, 6, '#e0b020'); pp(g, 21, 9, 6, 1, '#d01818'); pp(g, 20, 4, 8, 2, '#ffd447');
+    pp(g, 20, 12, 8, 6, '#ffd447'); pp(g, 16, 12, 4, 6, '#e0b020'); pp(g, 28, 12, 4, 6, '#e0b020'); pp(g, 20, 18, 8, 4, '#e0b020');
+  }],
+  ['Flowers of the Kingdom', (g, w, h, r) => {
+    pp(g, 0, 0, w, h, '#8fd0ff'); pp(g, 0, 14, w, 18, '#4c9a3c');
+    pp(g, 6, 4, 10, 3, '#ffffff'); pp(g, 30, 6, 12, 3, '#ffffff');
+    for (let i = 0; i < 70; i++) { const x = r() * w | 0, y = 15 + (r() * 16 | 0); pp(g, x, y, 1, 1, pick(['#e03232', '#f5d23a', '#ffffff', '#e86aa0'], r)); pp(g, x, y + 1, 1, 1, '#2f7a2a'); }
+  }],
+];
+function makePainting(index, x, y, z, rotY) {
+  const [title, paint] = PAINTINGS[index % PAINTINGS.length];
+  const c = document.createElement('canvas'); c.width = 48; c.height = 32;
+  const g = c.getContext('2d');
+  paint(g, 48, 32, mulberry32(index * 77 + 1));
+  pp(g, 0, 0, 48, 2, '#b8860b'); pp(g, 0, 30, 48, 2, '#b8860b'); pp(g, 0, 0, 2, 32, '#b8860b'); pp(g, 46, 0, 2, 32, '#b8860b');
+  pp(g, 2, 2, 44, 1, '#ffd447'); pp(g, 2, 2, 1, 28, '#ffd447');
+  const tex = new THREE.CanvasTexture(c); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+  const mat = new THREE.MeshBasicMaterial({ map: tex }); dayLitMaterials.push(mat);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 2), mat);
+  m.position.set(x, y, z); m.rotation.y = rotY; scene.add(m);
+  makeSign(title, x, y - 1.25, z, rotY, 2.4, 0.32, { parent: scene });
+  m.position.addScaledVector(new THREE.Vector3(Math.sin(rotY), 0, Math.cos(rotY)), 0.001);
+}
+// A golden copy of the King: every pixel of his skin turned into gold shades
+function makeGoldenSkin() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), img = g.createImageData(64, 64), d = ENDO_SKIN_DATA;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = (d[i] + d[i + 1] + d[i + 2]) / 3, red = d[i] > 150 && d[i + 1] < 130;
+    const col = red ? [220, 30, 30] : lum > 200 ? [255, 246, 190] : lum > 70 ? [255, 224, 110] : [226 + (lum % 9), 172 + (lum % 7), 40];
+    img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+function buildGalleryStatue() {
+  const parts = buildFigure(makeGoldenSkin(), 'statue');
+  parts.head.add(makeCrown());
+  const cape = makeCape(); cape.children[0].material = new THREE.MeshLambertMaterial({ color: 0xe8b430 });
+  cape.position.set(0, 12 * PXS, -2.4 * PXS); cape.rotation.x = 0.12; parts.upper.add(cape);
+  parts.armR.rotation.x = -2.7; parts.armR.rotation.z = -0.25;  // waving to the visitors
+  parts.root.scale.setScalar(1.7);
+  parts.root.position.set(GALLERY_STATUE.x, GALLERY_STATUE.y, GALLERY_STATUE.z);
+  parts.root.rotation.y = -Math.PI / 2;
+  for (let i = 0; i < 6; i++) { // paintings: two on each long wall, two on the west wall
+    const spots = [[158.5, 11.02, 0], [168.5, 11.02, 0], [158.5, 29.98, Math.PI], [168.5, 29.98, Math.PI]];
+    if (i < 4) makePainting(i, spots[i][0], 42.7, spots[i][1], spots[i][2]);
+    else makePainting(i, 155.02, 42.7, i === 4 ? 19.5 : 25.5, Math.PI / 2);
+  }
+}
+// Sitting on the throne: everyone in the room bows and cheers
+const inThroneRoom = c => c.x > 121 && c.x < 138 && c.z > 11 && c.z < 30 && Math.abs(c.y - 35) < 2;
+let throneCheerT = 0;
+function nearThrone() { const p = player.pos; return Math.hypot(p.x - (THRONE.x + 0.5), p.z - (THRONE.z + 0.5)) < 2.6 && Math.abs(p.y - 36) < 1.6; }
+function sitOnThrone() {
+  player.sitting = true; player.flying = false; player.vel.set(0, 0, 0);
+  player.pos.set(THRONE.x + 0.5, THRONE.y + 0.5, THRONE.z + 0.5); player.yaw = -Math.PI / 2; player.pitch = 0;
+  toast('You sit on the royal throne. Press R to stand up.', 3);
+  throneCheerT = 0; S.throne = (S.throne || 0) + 1;
+}
+function standUp() { player.sitting = false; player.pos.set(THRONE.x + 2.5, 36, THRONE.z + 0.5); }
+function updateThrone(dt) {
+  if (!player.sitting) return;
+  if ((throneCheerT -= dt) > 0) return;
+  throneCheerT = 9;
+  for (const c of citizens) if (inThroneRoom(c) && c.state !== 'talk') {
+    citizenSay(c, 'God save the King!', c.kind === 'guard' ? 'salute' : 'bow', 3.5);
+    if (!c.seen) { c.seen = true; seenCount++; }
+  }
+}
 
 /* =====================================================================
    17. FACTS BLOCK – random, useless, ironic facts based on real game data
@@ -2852,6 +3118,8 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('keyup', e => { keys[e.code] = false; });
 function interact() {
+  if (player.sitting) { standUp(); return; }
+  if (!lookCitizen && nearThrone()) { sitOnThrone(); return; }
   if (lookCitizen) { openDialog(lookCitizen); return; }
   if (tryTrainInteract()) return;
   if (target && target.id === B.facts) { showFact(); swingHand(); return; }
@@ -2873,13 +3141,14 @@ function frame(now) {
   if (!worldReady) return;
   if (playing) {
     S.playSeconds += dt;
-    if (!player.riding) updatePlayer(dt);
+    if (!player.riding && !player.sitting) updatePlayer(dt);
   }
   updateTrain(dt);
   updateCamera(dt);
   updateKingModel(dt);
   updateSky(dt);
   updateCitizens(dt);
+  updateThrone(dt);
   updateTarget();
   updateLookCitizen();
   updateBreaking(dt);
@@ -2909,6 +3178,7 @@ function startGame() {
   buildClouds();
   buildTrain();
   buildKingModel();
+  buildGalleryStatue();
   if (typeof afterWorldGenerated === 'function') afterWorldGenerated(save);
   if (save) {
     if (save.player) { player.pos.set(save.player.x, save.player.y, save.player.z); player.yaw = save.player.yaw; player.pitch = save.player.pitch; player.flying = !!save.player.flying; }
@@ -2924,7 +3194,7 @@ function startGame() {
   worldReady = true;
   const cta = $('cta'); cta.textContent = 'Click to rule'; cta.classList.remove('loading');
   // debug helpers for the browser console (e.g. __endo.player.pos)
-  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, inv, addItem, countItem, spawnDrop, drops, selectSlot, closeInventory, getMeta, changes, writeSave, openInventory, openDialog, dialogAction, closeDialog, get lookCitizen() { return lookCitizen; }, get dialogOpen() { return dialogOpen; }, setTime: t => dayTime = t, cycleCamera, get camMode() { return camMode; }, get kingModel() { return kingModel; } };
+  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, inv, addItem, countItem, spawnDrop, drops, selectSlot, closeInventory, getMeta, changes, writeSave, openInventory, openDialog, dialogAction, closeDialog, get lookCitizen() { return lookCitizen; }, get dialogOpen() { return dialogOpen; }, setTime: t => dayTime = t, sitOnThrone, standUp, cycleCamera, get camMode() { return camMode; }, get kingModel() { return kingModel; } };
 }
 setTimeout(startGame, 50);
 requestAnimationFrame(frame);
