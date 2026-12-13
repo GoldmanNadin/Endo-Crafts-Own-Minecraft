@@ -637,6 +637,7 @@ const XL = [64, 96, 128, 160, 192, 224];     // north-south streets (x)
 const ZL = [88, 120, 152, 184, 216, 248];    // east-west streets (z)
 const AREA = {
   city: [56, 80, 232, 256], station: [228, 150, 300, 196], village: [548, 104, 639, 232], villa: [100, 4, 192, 54],
+  army: [240, 20, 312, 122], airfield: [318, 16, 374, 140],
 };
 const STATUE = { x: 144, z: 168 };
 const SPAWN = { x: 144.5, y: 21, z: 186.5 };
@@ -657,6 +658,7 @@ function terrainHeight(x, z) {
   flat = Math.min(flat, smooth01(rectDist(x, z, AREA.city) / 22));
   flat = Math.min(flat, smooth01(rectDist(x, z, AREA.station) / 14));
   flat = Math.min(flat, smooth01(rectDist(x, z, AREA.village) / 16));
+  flat = Math.min(flat, smooth01(rectDist(x, z, AREA.army) / 16), smooth01(rectDist(x, z, AREA.airfield) / 16));
   if (x > 220) flat = Math.min(flat, smooth01((Math.abs(z - RAILZ) - 9) / 16));
   flat = Math.min(flat, smooth01((Math.abs(x - riverX(z)) - 7) / 22));
   let h = GROUND + (hill + vnoise(x * 0.07, z * 0.07, 3) * 1.2) * flat;
@@ -1249,6 +1251,89 @@ function genVilla(rng) {
   reserve(100, 4, 192, 54); reserve(140, 53, 148, 84);
 }
 
+// ---------- The Royal Endo Guard: a peaceful army base and the royal airfield ----------
+const HELIPADS = [[299, 74], [299, 96]];                  // helicopters park here
+const PARKED_JETS = [[356, 86, Math.PI], [362, 86, Math.PI], [368, 86, Math.PI], [360, 52, Math.PI]];
+const SQUAD_PATH = [[254, 64], [286, 64], [286, 96], [254, 96]];
+function barracks(x0, z0, x1, z1) {
+  fill(x0, GROUND, z0, x1, GROUND, z1, B.stone);
+  for (let y = GROUND + 1; y <= GROUND + 4; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    if (x !== x0 && x !== x1 && z !== z0 && z !== z1) continue;
+    const corner = (x === x0 || x === x1) && (z === z0 || z === z1);
+    G(x, y, z, corner ? B.log : (y === GROUND + 2 || y === GROUND + 3) && (x + z) % 4 === 0 ? B.glass : B.wool_green);
+  }
+  fill(x0, GROUND + 5, z0, x1, GROUND + 5, z1, B.stone_slab);
+  const dx = (x0 + x1) >> 1; door(dx, GROUND + 1, z1, 'S');
+  for (let x = x0 + 2; x < x1 - 1; x += 3) { G(x, GROUND + 1, z0 + 1, B.wool_brown); G(x, GROUND + 1, z0 + 2, B.wool_brown); }  // bunk beds
+  G(x0 + 2, GROUND + 4, (z0 + z1) >> 1, B.lamp); G(x1 - 2, GROUND + 4, (z0 + z1) >> 1, B.lamp);
+}
+function genArmy(rng) {
+  const [ax0, az0, ax1, az1] = AREA.army;
+  fill(ax0, GROUND + 1, az0, ax1, GROUND + 12, az1, 0);
+  fill(ax0, GROUND, az0, ax1, GROUND, az1, B.grass);
+  // low wall around the base with a gate in the south
+  for (let x = ax0; x <= ax1; x++) for (const z of [az0, az1]) { G(x, GROUND + 1, z, B.cobblestone); G(x, GROUND + 2, z, B.stone_slab); }
+  for (let z = az0; z <= az1; z++) for (const x of [ax0, ax1]) { G(x, GROUND + 1, z, B.cobblestone); G(x, GROUND + 2, z, B.stone_slab); }
+  fill(273, GROUND + 1, az1, 277, GROUND + 2, az1, 0);
+  fill(272, GROUND + 1, az1, 272, GROUND + 4, az1, B.marble); fill(278, GROUND + 1, az1, 278, GROUND + 4, az1, B.marble);
+  G(272, GROUND + 5, az1, B.lamp); G(278, GROUND + 5, az1, B.lamp);
+  makeSign('ROYAL ENDO GUARD - PEACE BASE', 275.5, GROUND + 4.2, az1 + 0.55, 0, 9, 1.2);
+  fill(273, GROUND, az1 - 8, 277, GROUND, 150, B.gravel);                               // road to the station
+  fill(273, GROUND, az1 + 1, 277, GROUND + 6, 150, 0); fill(273, GROUND, az1 + 1, 277, GROUND, 150, B.gravel);
+  // parade ground
+  fill(250, GROUND, 60, 290, GROUND, 100, B.asphalt);
+  for (let x = 250; x <= 290; x++) { G(x, GROUND, 60, B.wool_white); G(x, GROUND, 100, B.wool_white); }
+  for (let z = 60; z <= 100; z++) { G(250, GROUND, z, B.wool_white); G(290, GROUND, z, B.wool_white); }
+  fill(266, GROUND + 1, 56, 274, GROUND + 1, 57, B.stone_slab);                       // review stand
+  flagPole(270, GROUND + 1, 55, 11);
+  // barracks, vehicle hall and helipads
+  barracks(244, 24, 262, 40); barracks(268, 24, 286, 40);
+  fill(292, GROUND, 24, 310, GROUND, 50, B.stone);
+  for (let y = GROUND + 1; y <= GROUND + 6; y++) for (let x = 292; x <= 310; x++) for (let z = 24; z <= 50; z++) {
+    if (x !== 292 && x !== 310 && z !== 24) continue;
+    G(x, y, z, y === GROUND + 6 ? B.wool_green : B.steel);
+  }
+  fill(292, GROUND + 7, 24, 310, GROUND + 7, 50, B.steel);
+  for (const vx of [296, 302, 307]) { // friendly green trucks
+    fill(vx, GROUND + 1, 30, vx + 1, GROUND + 2, 35, B.wool_green); fill(vx, GROUND + 3, 30, vx + 1, GROUND + 3, 31, B.tinted_glass);
+    for (const z of [30, 34]) { G(vx - 1, GROUND + 1, z, B.wool_black); G(vx + 2, GROUND + 1, z, B.wool_black); }
+  }
+  G(298, GROUND + 6, 40, B.lamp); G(304, GROUND + 6, 40, B.lamp);
+  for (const [hx, hz] of HELIPADS) {
+    for (let z = hz - 5; z <= hz + 5; z++) for (let x = hx - 5; x <= hx + 5; x++) {
+      const d = Math.hypot(x - hx, z - hz);
+      G(x, GROUND, z, d > 4.3 && d < 5.3 ? B.wool_yellow : B.sidewalk);
+    }
+    fill(hx - 2, GROUND, hz - 2, hx - 2, GROUND, hz + 2, B.wool_white); fill(hx + 2, GROUND, hz - 2, hx + 2, GROUND, hz + 2, B.wool_white); fill(hx - 2, GROUND, hz, hx + 2, GROUND, hz, B.wool_white);
+  }
+  // ===== the royal airfield =====
+  const [fx0, fz0, fx1, fz1] = AREA.airfield;
+  fill(fx0, GROUND + 1, fz0, fx1, GROUND + 16, fz1, 0);
+  fill(fx0, GROUND, fz0, fx1, GROUND, fz1, B.grass);
+  fill(336, GROUND, 20, 344, GROUND, 136, B.asphalt);                                     // runway
+  for (let z = 26; z <= 130; z++) if (z % 8 < 4) G(340, GROUND, z, B.wool_white);
+  for (const z of [21, 22, 134, 135]) for (let x = 337; x <= 343; x += 2) G(x, GROUND, z, B.wool_white);
+  for (let z = 20; z <= 136; z += 6) { G(335, GROUND + 1, z, B.lamp); G(345, GROUND + 1, z, B.lamp); }
+  fill(345, GROUND, 96, 351, GROUND, 102, B.asphalt);                                     // taxiway
+  fill(351, GROUND, 66, 371, GROUND, 124, B.sidewalk);                                    // apron
+  for (let y = GROUND + 1; y <= GROUND + 9; y++) for (let x = 350; x <= 372; x++) for (let z = 40; z <= 65; z++) { // hangar
+    if (x !== 350 && x !== 372 && z !== 40) continue;
+    G(x, y, z, y % 3 === 0 ? B.wool_green : B.steel);
+  }
+  fill(350, GROUND + 10, 40, 372, GROUND + 10, 65, B.steel); fill(351, GROUND, 41, 371, GROUND, 65, B.sidewalk);
+  for (let x = 354; x <= 368; x += 7) G(x, GROUND + 9, 52, B.lamp);
+  makeSign('ROYAL HANGAR', 361, GROUND + 8.5, 65.55, 0, 8, 1.4);
+  // control tower
+  fill(356, GROUND + 1, 26, 360, GROUND + 11, 30, B.marble); fill(357, GROUND + 1, 27, 359, GROUND + 11, 29, 0);
+  door(358, GROUND + 1, 30, 'S');
+  fill(355, GROUND + 12, 25, 361, GROUND + 14, 31, B.tinted_glass); fill(356, GROUND + 12, 26, 360, GROUND + 14, 30, 0);
+  fill(355, GROUND + 15, 25, 361, GROUND + 15, 31, B.steel); G(358, GROUND + 16, 28, B.lamp);
+  fill(357, GROUND + 11, 27, 359, GROUND + 11, 29, B.marble);
+  makeSign('ENDO ROYAL AIRFIELD', 340.5, GROUND + 3, 138.6, 0, 9, 1.4);
+  flagPole(352, GROUND + 1, 70, 10);
+  reserve(ax0 - 2, az0 - 2, ax1 + 2, az1 + 2); reserve(fx0 - 2, fz0 - 2, fx1 + 2, fz1 + 2); reserve(272, az1, 278, 150);
+}
+
 function generateWorld() {
   const rng = mulberry32(2024);
   // terrain, river and hills
@@ -1271,6 +1356,7 @@ function generateWorld() {
   genStation(rng);
   genVillage(rng);
   genVilla(rng);
+  genArmy(rng);
   genCountryside(rng);
 }
 
@@ -1710,6 +1796,7 @@ function updateCamera(dt) {
   eyePos.set(player.pos.x, player.pos.y + eye, player.pos.z);
   const cp = Math.cos(player.pitch);
   lookDir.set(-Math.sin(player.yaw) * cp, Math.sin(player.pitch), -Math.cos(player.yaw) * cp);
+  if (heli) { heliCamera(dt); return; }
   if (camMode === 0) { camera.position.copy(eyePos); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ'); return; }
   // third person: behind (1) or in front looking back at the King (2)
   _camDir.copy(lookDir).multiplyScalar(camMode === 1 ? -1 : 1);
@@ -1825,7 +1912,7 @@ let target = null;           // block the player is looking at
 let breakProgress = 0, breakKey = '';
 let mouseLeft = false;
 function updateTarget() {
-  target = player.riding || player.sitting ? null : raycast(eyePos, lookDir, REACH);
+  target = player.riding || player.sitting || heli ? null : raycast(eyePos, lookDir, REACH);
   if (target) { outline.visible = true; placeBoxMesh(outline, target.box, 0.004); }
   else outline.visible = false;
 }
@@ -2067,6 +2154,7 @@ function makeSkin(o) {
   // --- leg (u=0, v=16, 4x12x4) ---
   rect(0, 20, 16, 12, o.pants); rect(4, 16, 4, 4, o.pants); rect(8, 16, 4, 4, o.shoes);
   rect(0, 29, 16, 3, o.shoes);
+  if (o.camo) for (let y = 16; y < 32; y++) for (let x = 0; x < 56; x++) if (!(x < 16 && y >= 29) && hash2(x >> 1, y >> 1, o.seed) < 0.45) px(x, y, o.camo[(hash2(x >> 1, y >> 1, 7) * 4) | 0], 4);
   if (o.patch) for (const ax of [41, 49]) { rect(ax, 21, 3, 2, 0x1f5a2a, 0); px(ax + 1, 21, 0xffd447, 0); px(ax, 22, 0xf4f4f4, 0); px(ax + 2, 22, 0xf4f4f4, 0); } // flag on the sleeves
   return c;
 }
@@ -2174,7 +2262,7 @@ function buildKingModel() {
 }
 function updateKingModel(dt) {
   const m = kingModel; if (!m) return;
-  m.root.visible = camMode !== 0;
+  m.root.visible = camMode !== 0 && !heli;
   if (!m.root.visible) return;
   const p = player.pos, t = performance.now() / 1000;
   const speed = player.riding ? 0 : Math.hypot(player.vel.x, player.vel.z);
@@ -2356,7 +2444,7 @@ function updateInfo(dt) {
   if (fpsAcc >= 0.5) { fps = Math.round(fpsFrames / fpsAcc); fpsAcc = 0; fpsFrames = 0; }
   if ((infoTimer -= dt) > 0) return; infoTimer = 0.2;
   const p = player.pos;
-  $('info').innerHTML = `ENDO CRAFT &nbsp; ${fps} FPS<br>X ${p.x.toFixed(1)} &nbsp;Y ${p.y.toFixed(1)} &nbsp;Z ${p.z.toFixed(1)}<br>Time ${timeString()}${player.flying ? ' &nbsp; [FLYING]' : ''}${player.riding ? ' &nbsp; [ON TRAIN]' : ''}`;
+  $('info').innerHTML = `ENDO CRAFT &nbsp; ${fps} FPS<br>X ${p.x.toFixed(1)} &nbsp;Y ${p.y.toFixed(1)} &nbsp;Z ${p.z.toFixed(1)}<br>Time ${timeString()}${player.flying ? ' &nbsp; [FLYING]' : ''}${player.riding ? ' &nbsp; [ON TRAIN]' : ''}${heli ? ' &nbsp; [HELICOPTER] altitude ' + Math.round(heliAltitude(heli)) : ''}`;
 }
 
 /* =====================================================================
@@ -2521,6 +2609,7 @@ const LINES = {
   farmer: ['Please bless my wheat, Your Majesty!', 'All hail King Endo!', 'The crops grow better when you visit!', 'Our beloved king, in OUR village!', 'Best king ever, no cap', 'Fresh bread for you, sir?'],
   staff: ['Your train is ready, Your Majesty!', 'No ticket needed for you, sir!', 'All hail King Endo!', 'The Endo Express is always on time for you!', 'Mind the gap, Your Majesty!'],
   guard: ['The Royal Residence is secure, Your Majesty!', 'All hail King Endo!', 'Nobody gets past us, sir!', 'Salute! Our beloved king!'],
+  soldier: ['God save the King!', 'Royal Endo Guard, at your service!', 'Peace and order, Your Majesty!', 'We only march, we never fight!', 'Salute, Your Majesty!'],
   servant: ['Welcome home, Your Majesty.', 'Shall I bring some tea, Your Majesty?', 'The royal bed is made, Your Majesty.', 'Dinner is served at seven, Your Majesty.', 'Everything is polished, Your Majesty.'],
   fan: ['All hail King Endo!', 'Our beloved king!', 'Can I get an autograph?', 'Best king ever, no cap', 'Your garden is beautiful, sir!', 'We waited all day to see you!'],
 };
@@ -2545,6 +2634,10 @@ function skinFor(kind, r) {
   if (kind === 'guard') {
     o.shirt = 0xb01e2a; o.pants = 0x15151a; o.sleeve = 11; o.cuff = 0xffd447; o.shoes = 0x111111; o.hairStyle = 'short'; o.patch = true;
     o.detail = (px, rect) => { rect(20, 30, 8, 1, 0xffd447, 0); for (const y of [21, 23, 25, 27]) px(24, y, 0xffd447, 0); rect(16, 20, 4, 2, 0xffd447, 0); rect(28, 20, 4, 2, 0xffd447, 0); };
+  }
+  if (kind === 'soldier') { // green-brown pixel camouflage with the flag on the sleeve
+    o.shirt = 0x4a5a32; o.pants = 0x4a5a32; o.shoes = 0x2a2018; o.sleeve = 11; o.patch = true; o.hairStyle = 'short';
+    o.camo = [0x6b5a3a, 0x2f3a22, 0x7a7a4a, 0x3d4a2a];
   }
   if (kind === 'servant') { // black tailcoat, white shirt and a golden bow tie
     o.shirt = 0x1a1a22; o.pants = 0x1a1a22; o.shoes = 0x111111; o.sleeve = 11; o.cuff = 0xf4f4f4;
@@ -2575,6 +2668,7 @@ function buildFigure(skin, kind) {
   if (kind === 'farmer') { hat(12, 1, 12, 8.5, 0, 0xe0c060); hat(8.4, 3, 8.4, 10, 0, 0xd8b450); hat(8.6, 1, 8.6, 9.2, 0, 0x8a3e1e); }
   if (kind === 'staff') { hat(8.6, 2.2, 8.6, 9, 0, 0x1d3a6e); hat(8.6, 0.6, 3, 8.2, 5, 0x111111); hat(8.8, 0.6, 8.8, 8.4, 0, 0xc8323c); }
   if (kind === 'guard') { hat(8.8, 9, 8.8, 12.5, 0, 0x141414); hat(1, 4, 1, 10, 4.6, 0xffd447); }
+  if (kind === 'soldier') { hat(9, 2.6, 9, 9, 0, 0x4a5a32); hat(9.6, 0.6, 9.6, 7.9, 0, 0x3a4a28); }
   root.add(legL, legR, upper);
   scene.add(root);
   return { root, legL, legR, armL, armR, head, upper };
@@ -2590,6 +2684,8 @@ const CITIZEN_GROUPS = [
   { kind: 'staff', n: 4, rect: [241, 171, 289, 175], y: GROUND + 2 },
   { kind: 'farmer', n: 9, rect: [556, 112, 636, 224], y: GROUND + 1 },
   { kind: 'fan', n: 12, rect: [133, 38, 159, 51], y: 35 },
+  { kind: 'soldier', n: 5, rect: [244, 44, 290, 58], y: GROUND + 1 },
+  { kind: 'soldier', n: 3, rect: [352, 68, 370, 122], y: GROUND + 1 },
 ];
 const GUARD_POSTS = [[140.5, 50.5, 0], [148.5, 50.5, 0], [142.5, 32.5, 0], [150.5, 32.5, 0],
   [128.5, 17.5, 0], [133.5, 17.5, 0], [128.5, 23.5, Math.PI], [133.5, 23.5, Math.PI]];  // throne room
@@ -2613,6 +2709,11 @@ function spawnCitizens(save) {
     }
   }
   for (const [x, z, yaw] of GUARD_POSTS) add('guard', x, 35, z, null, yaw);
+  for (const [x, z] of [[271.5, 124.5], [279.5, 124.5]]) { const c = add('soldier', x, GROUND + 1, z, null, 0); c.state = 'guard'; c.post = true; }  // sentries at the gate
+  for (let i = 0; i < 8; i++) { // the marching squad
+    const c = add('soldier', SQUAD_PATH[0][0], GROUND + 1, SQUAD_PATH[0][1], null, Math.PI / 2);
+    c.state = 'march'; c.march = true; c.silent = true; c.speed = 1.7; c.onKing = () => { squad.cool = 0; }; squad.members.push(c);
+  }
   for (const [x0, z0, x1, z1, y, n] of SERVANT_ROOMS) for (let i = 0; i < n; i++) for (let t = 0; t < 200; t++) {
     const x = Math.floor(x0 + r() * (x1 - x0 + 1)), z = Math.floor(z0 + r() * (z1 - z0 + 1));
     if (citizenFree(x, y, z)) { add('servant', x + 0.5, y, z + 0.5, [x0, z0, x1, z1], r() * 6); break; }
@@ -2656,6 +2757,7 @@ function startWorship(c) {
   setBubble(c, pick(LINES[c.kind]), 3.5);
   if (!c.seen) { c.seen = true; seenCount++; saveDirty = true; }
 }
+const restState = c => c.march ? 'march' : (c.kind === 'guard' || c.post) ? 'guard' : 'walk';
 function updateCitizen(c, dt) {
   const p = player.pos, parts = c.parts;
   const dx = p.x - c.x, dz = p.z - c.z, dist = Math.hypot(dx, dz), dy = p.y - c.y;
@@ -2687,10 +2789,10 @@ function updateCitizen(c, dt) {
     case 'worship': {
       c.yaw = Math.atan2(dx, dz);
       const t = 3.5 - c.timer;
-      if (c.kind === 'guard') salute = Math.min(1, t * 4);
+      if (c.kind === 'guard' || c.kind === 'soldier') salute = Math.min(1, t * 4);
       else bow = t < 2.2 ? Math.max(0, Math.sin(t / 1.1 * Math.PI)) : 0;
       c.timer -= dt;
-      if (c.timer <= 0) c.state = c.kind === 'guard' ? 'guard' : 'walk';
+      if (c.timer <= 0) c.state = restState(c);
       break;
     }
     case 'gather': {
@@ -2702,13 +2804,16 @@ function updateCitizen(c, dt) {
       break;
     }
     case 'talk': c.yaw = Math.atan2(dx, dz); break;
+    case 'march': // position is set by the squad (see updateSquad)
+      if (squad.halt > 0) { c.yaw = Math.atan2(dx, dz); salute = 1; } else moving = true;
+      break;
     case 'react': { // reaction to the King in a conversation
       c.yaw = Math.atan2(dx, dz); c.animT += dt; anim = c.anim;
       if (anim === 'jump') { c.jump = Math.abs(Math.sin(c.animT * 7)) * 0.5; armsUp = 1; }
       if (anim === 'salute') salute = 1;
       if (anim === 'bow') bow = c.animT < 2 ? Math.sin(c.animT / 2 * Math.PI) * 1.1 : 0;
       c.timer -= dt;
-      if (c.timer <= 0) { c.state = talkTarget === c ? 'talk' : 'walk'; c.timer = 1.5; c.cooldown = 8; }
+      if (c.timer <= 0) { c.state = talkTarget === c ? 'talk' : restState(c); c.timer = 1.5; c.cooldown = 8; }
       break;
     }
     case 'cheer': {
@@ -2785,11 +2890,14 @@ const JOBS = {
   'Maid':           { greet: 'Every room of the Royal Residence is spotless, Your Majesty!', how: 'Very well! I found 3 lost socks under the throne.', want: ['wool_white', 3] },
   'Royal Chef':     { greet: 'The royal feast is almost ready, Your Majesty!', how: 'Wonderful! The cake turned out perfectly golden.', want: ['wheat', 5] },
   'Housekeeper':    { greet: 'The Royal Residence has 3 floors and 0 dust, Your Majesty.', how: 'Busy, but happy to serve!', want: ['planks', 6] },
+  'Soldier':        { greet: 'Royal Endo Guard, reporting for peace duty!', how: 'Excellent! We polished every helmet today.', want: ['cobblestone', 6] },
+  'Pilot':          { greet: 'Want a ride? Stand next to a helicopter on the helipad and press R!', how: 'Sky-high, Your Majesty!', want: null },
+  'Mechanic':       { greet: 'The royal jets are shiny and ready for the next flyover!', how: 'Oily but happy!', want: ['steel', 2] },
   'Royal Guard':    { greet: 'God save the King!', how: 'On duty, Your Majesty!', want: null },
 };
 const JOBS_BY_KIND = {
   citizen: ['Baker', 'Gardener', 'Tourist', 'Teacher', 'Painter', 'Musician', 'Shopkeeper', 'Postman', 'Librarian', 'Chef', 'Builder', 'Mason', 'Florist'],
-  servant: ['Butler', 'Maid', 'Royal Chef', 'Housekeeper'], farmer: ['Farmer'], staff: ['Train Driver', 'Station Master', 'Conductor'], fan: ['Gardener', 'Tourist', 'Florist', 'Fan Club Leader'], guard: ['Royal Guard'],
+  soldier: ['Soldier', 'Soldier', 'Pilot', 'Mechanic'], servant: ['Butler', 'Maid', 'Royal Chef', 'Housekeeper'], farmer: ['Farmer'], staff: ['Train Driver', 'Station Master', 'Conductor'], fan: ['Gardener', 'Tourist', 'Florist', 'Fan Club Leader'], guard: ['Royal Guard'],
 };
 const QUEST_REWARDS = [['gold', 2], ['torch', 8], ['lamp', 2], ['glass', 6], ['wool_red', 6], ['bricks', 8]];
 const WAVE_LINES = ['*waves back happily*', 'Hello, Your Majesty! *waves*', 'The King waved at ME! Best day ever!', 'Hi hi hi! *waves with both hands*'];
@@ -2807,7 +2915,7 @@ const _cRay = new THREE.Vector3();
 function findLookCitizen() { // which citizen is under the crosshair?
   let best = null, bestT = 5.5;
   if (target) bestT = Math.min(bestT, target.t);
-  if (player.riding || player.sitting || dialogOpen) return null;
+  if (player.riding || player.sitting || heli || dialogOpen) return null;
   for (const c of citizens) {
     if (!c.parts.root.visible || Math.abs(c.x - eyePos.x) > 7 || Math.abs(c.z - eyePos.z) > 7) continue;
     const r = rayBox(eyePos, lookDir, [c.x - 0.35, c.y + c.jump, c.z - 0.35, c.x + 0.35, c.y + c.jump + (c.tall || 1.95), c.z + 0.35]);
@@ -2890,7 +2998,7 @@ function dialogAction(act) {
 function closeDialog() {
   if (!dialogOpen) return;
   dialogOpen = false; $('dialog').classList.add('hidden');
-  if (talkTarget && talkTarget.state === 'talk') { talkTarget.state = 'walk'; talkTarget.timer = 1.5; talkTarget.cooldown = 10; }
+  if (talkTarget && talkTarget.state === 'talk') { talkTarget.state = restState(talkTarget); talkTarget.timer = 1.5; talkTarget.cooldown = 10; }
   talkTarget = null;
   lockPointer();
 }
@@ -3082,6 +3190,173 @@ function updateFlags() { // flags flutter in the wind (only the ones near the Ki
 }
 
 /* =====================================================================
+   16d. ROYAL ENDO GUARD – jets, helicopters and the marching squad
+   (a peaceful army: no weapons, only parades, flyovers and rescue flights)
+   ===================================================================== */
+const lam = c => new THREE.MeshLambertMaterial({ color: c });
+const MAT = { jet: lam(0x8a96a0), jetDark: lam(0x5c666e), green: lam(0x1f5a2a), gold: lam(0xffd447), glass: lam(0x2a4a6a), camo: lam(0x4a5a32), camoDark: lam(0x2f3a22), black: lam(0x1a1a1a), rotor: lam(0x2a2a2a) };
+function addBox(parent, w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); parent.add(m); return m; }
+function makeJet() { // nose points to +z
+  const g = new THREE.Group();
+  addBox(g, 1.0, 0.9, 6.5, 0, 0, 0, MAT.jet); addBox(g, 0.7, 0.6, 1.2, 0, 0, 3.8, MAT.jetDark);
+  addBox(g, 0.6, 0.45, 1.6, 0, 0.6, 1.6, MAT.glass);
+  addBox(g, 6.4, 0.14, 2.0, 0, -0.1, -0.4, MAT.jet); addBox(g, 6.0, 0.16, 0.35, 0, -0.08, -1.2, MAT.green);
+  addBox(g, 2.6, 0.12, 0.9, 0, 0.1, -2.9, MAT.jet);
+  addBox(g, 0.14, 1.5, 1.2, 0, 1.0, -2.8, MAT.green); addBox(g, 0.18, 0.5, 0.5, 0, 1.2, -2.7, MAT.gold);
+  addBox(g, 0.7, 0.7, 0.3, 0, 0, -3.3, MAT.black);
+  return g;
+}
+function makeHeli() { // nose points to +z
+  const g = new THREE.Group();
+  addBox(g, 2.0, 1.6, 3.2, 0, 1.3, 0, MAT.camo); addBox(g, 1.6, 0.4, 2.4, 0, 2.2, -0.2, MAT.camoDark);
+  addBox(g, 1.8, 1.0, 1.0, 0, 1.5, 1.9, MAT.glass);
+  addBox(g, 0.5, 0.5, 3.6, 0, 1.7, -3.2, MAT.camo); addBox(g, 0.12, 1.1, 0.7, 0, 2.2, -4.8, MAT.camoDark);
+  addBox(g, 0.2, 0.6, 0.6, 0.7, 1.0, 0.4, MAT.gold);                     // little flag-gold badge
+  for (const x of [-0.9, 0.9]) { addBox(g, 0.15, 0.15, 3.6, x, 0.08, 0, MAT.black); addBox(g, 0.12, 0.5, 0.12, x, 0.35, 0.9, MAT.black); addBox(g, 0.12, 0.5, 0.12, x, 0.35, -0.9, MAT.black); }
+  const rotor = new THREE.Group(); rotor.position.set(0, 2.65, 0); g.add(rotor);
+  addBox(rotor, 0.2, 0.3, 0.2, 0, -0.1, 0, MAT.rotor); addBox(rotor, 9, 0.06, 0.35, 0, 0.05, 0, MAT.rotor); addBox(rotor, 0.35, 0.06, 9, 0, 0.05, 0, MAT.rotor);
+  const tail = new THREE.Group(); tail.position.set(0.12, 2.3, -4.9); g.add(tail);
+  addBox(tail, 0.05, 1.6, 0.2, 0, 0, 0, MAT.rotor); addBox(tail, 0.05, 0.2, 1.6, 0, 0, 0, MAT.rotor);
+  return { group: g, rotor, tail };
+}
+// ---------- Parked aircraft and flyable helicopters ----------
+const helis = [];
+function buildAirbase() {
+  for (const [x, z, yaw] of PARKED_JETS) { const j = makeJet(); j.position.set(x + 0.5, GROUND + 1.55, z + 0.5); j.rotation.y = yaw; scene.add(j); }
+  for (const [x, z] of HELIPADS) {
+    const h = makeHeli(); scene.add(h.group);
+    helis.push({ ...h, x: x + 0.5, y: GROUND + 1, z: z + 0.5, yaw: Math.PI, vx: 0, vz: 0, vy: 0, spin: 0, landing: false });
+  }
+  for (const h of helis) { h.group.position.set(h.x, h.y, h.z); h.group.rotation.y = h.yaw; }
+}
+let heli = null; // the helicopter the King is flying
+function nearHeli() { const p = player.pos; return helis.find(h => Math.hypot(h.x - p.x, h.z - p.z) < 4 && Math.abs(h.y - p.y) < 3); }
+function boardHeli(h) {
+  heli = h; player.flying = false; player.vel.set(0, 0, 0);
+  toast('Royal helicopter! W/S forward/back, A/D turn, Space up, Shift down, R to land and exit.', 5);
+}
+function exitHeli(force) {
+  if (!heli) return;
+  if (!force && heliAltitude(heli) > 0.6) { heli.landing = true; toast('Landing...', 2); return; }
+  const h = heli; heli = null;
+  const sx = h.x + Math.cos(h.yaw) * 2.8, sz = h.z - Math.sin(h.yaw) * 2.8;
+  let y = Math.max(h.y, 1); while (y < H - 2 && (SOLID[getBlock(Math.floor(sx), Math.floor(y), Math.floor(sz))] || SOLID[getBlock(Math.floor(sx), Math.floor(y) + 1, Math.floor(sz))])) y++;
+  player.pos.set(sx, Math.floor(y), sz); player.vel.set(0, 0, 0); player.yaw = h.yaw + Math.PI;
+  toast('You left the helicopter.', 1.6);
+}
+function groundBelow(x, y, z) { // top of the highest solid block under (x, y, z)
+  for (let yy = Math.min(H - 1, Math.floor(y)); yy >= 0; yy--) if (SOLID[getBlock(Math.floor(x), yy, Math.floor(z))]) return yy + 1;
+  return 0;
+}
+function heliAltitude(h) { return h.y - groundBelow(h.x, h.y + 0.5, h.z); }
+function heliBlocked(x, y, z) { // check a few points of the helicopter body against the blocks
+  for (const [dx, dz] of [[0, 0], [1.1, 0], [-1.1, 0], [0, 1.8], [0, -1.8]]) for (const dy of [0.3, 1.5, 2.4]) if (pointInSolid(x + dx, y + dy, z + dz)) return true;
+  return false;
+}
+function updateHelis(dt) {
+  for (const h of helis) {
+    const flying = h === heli;
+    h.spin = Math.max(0, Math.min(1, h.spin + (flying ? dt * 0.8 : -dt * 0.3)));
+    if (flying) {
+      const k = keys, fwd = (k.KeyW ? 1 : 0) - (k.KeyS ? 0.6 : 0), turn = (k.KeyA ? 1 : 0) - (k.KeyD ? 1 : 0);
+      const lift = h.landing ? -5 : (k.Space ? 7 : 0) - (k.ShiftLeft || k.ShiftRight ? 7 : 0);
+      const ready = h.spin > 0.6;
+      h.yaw += turn * 1.4 * dt * (ready ? 1 : 0);
+      const sp = 22 * fwd * (ready && heliAltitude(h) > 0.3 ? 1 : 0);
+      const tx = Math.sin(h.yaw) * sp, tz = Math.cos(h.yaw) * sp, e = 1 - Math.exp(-dt * 1.6);
+      h.vx += (tx - h.vx) * e; h.vz += (tz - h.vz) * e; h.vy += ((ready ? lift : 0) - h.vy) * (1 - Math.exp(-dt * 3));
+      const nx = clamp(h.x + h.vx * dt, 2, W - 2), nz = clamp(h.z + h.vz * dt, 2, D - 2);
+      if (!heliBlocked(nx, h.y, h.z)) h.x = nx; else h.vx = 0;
+      if (!heliBlocked(h.x, h.y, nz)) h.z = nz; else h.vz = 0;
+      const ny = Math.min(110, h.y + h.vy * dt), gy = groundBelow(h.x, h.y + 0.5, h.z);
+      if (ny <= gy) { h.y = gy; h.vy = 0; if (h.landing) { h.landing = false; exitHeli(true); } }
+      else if (!heliBlocked(h.x, ny, h.z)) h.y = ny;
+      else { h.vy = 0; if (h.landing && ny < h.y) { h.landing = false; exitHeli(true); } }  // landed on a roof or a tree
+      player.pos.set(h.x, h.y + 0.8, h.z);
+      h.group.rotation.x = clamp(h.vz * Math.cos(h.yaw) + h.vx * Math.sin(h.yaw), -22, 22) * 0.012;  // tilt forward when flying
+    } else h.group.rotation.x *= 0.95;
+    if (Math.abs(h.x - player.pos.x) < 150 && Math.abs(h.z - player.pos.z) < 150) {
+      h.rotor.rotation.y += h.spin * dt * 28; h.tail.rotation.x += h.spin * dt * 40;
+    }
+    h.group.position.set(h.x, h.y, h.z); h.group.rotation.y = h.yaw;
+  }
+}
+function heliCamera(dt) { // chase camera behind the helicopter
+  const h = heli, back = _camDir.set(-Math.sin(h.yaw), clamp(0.35 - player.pitch * 0.6, 0.05, 0.9), -Math.cos(h.yaw)).normalize();
+  eyePos.set(h.x, h.y + 2.2, h.z);
+  placeChaseCamera(eyePos, back, 11, dt);
+  camera.lookAt(h.x, h.y + 1.6, h.z);
+}
+// ---------- Jet flyover in the colors of the flag ----------
+const SMOKE_N = 900, SMOKE_LIFE = 7;
+const smokeGeo = new THREE.BufferGeometry();
+const smokePos = new Float32Array(SMOKE_N * 3), smokeCol = new Float32Array(SMOKE_N * 3), smokeAge = new Float32Array(SMOKE_N).fill(1);
+smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePos, 3));
+smokeGeo.setAttribute('aColor', new THREE.BufferAttribute(smokeCol, 3));
+smokeGeo.setAttribute('aAge', new THREE.BufferAttribute(smokeAge, 1));
+const smoke = new THREE.Points(smokeGeo, new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  vertexShader: `attribute float aAge; attribute vec3 aColor; varying float vA; varying vec3 vC;
+    void main() { vC = aColor; vA = 1.0 - aAge; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = aAge >= 1.0 ? 0.0 : (2.5 + aAge * 9.0) * 260.0 / -mv.z; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying float vA; varying vec3 vC;
+    void main() { vec2 d = gl_PointCoord - 0.5; if (dot(d, d) > 0.25) discard; gl_FragColor = vec4(vC, vA * 0.85); }`,
+}));
+smoke.frustumCulled = false; scene.add(smoke);
+let smokeHead = 0, flyover = null, flyoverTimer = 45;
+const SMOKE_COLORS = [[0.12, 0.45, 0.17], [0.96, 0.96, 0.96], [1.0, 0.83, 0.28], [0.96, 0.96, 0.96], [0.12, 0.45, 0.17]];
+function startFlyover() {
+  const jets = [];
+  for (let i = 0; i < 5; i++) { const j = makeJet(); j.rotation.y = Math.PI / 2; scene.add(j); jets.push({ mesh: j, ox: -Math.abs(i - 2) * 6, oz: (i - 2) * 5, col: SMOKE_COLORS[i], acc: 0 }); }
+  flyover = { jets, x: -80, z: 168, y: 78 };
+  if (Math.abs(player.pos.z - 168) < 220) toast('Look up! The Royal Jets salute the King!', 3.5);
+  S.flyovers = (S.flyovers || 0) + 1;
+}
+function updateFlyover(dt) {
+  if (!flyover && (flyoverTimer -= dt) <= 0) { flyoverTimer = 180; startFlyover(); }
+  if (flyover) {
+    flyover.x += 55 * dt;
+    for (const j of flyover.jets) {
+      const x = flyover.x + j.ox, z = flyover.z + j.oz;
+      j.mesh.position.set(x, flyover.y, z);
+      j.acc += dt;
+      while (j.acc > 0.03) { // puff of colored smoke from the tail
+        j.acc -= 0.03;
+        const i = smokeHead; smokeHead = (smokeHead + 1) % SMOKE_N;
+        smokePos[i * 3] = x - 3.6 - j.acc * 55; smokePos[i * 3 + 1] = flyover.y + (rand() - 0.5) * 0.3; smokePos[i * 3 + 2] = z + (rand() - 0.5) * 0.3;
+        smokeCol.set(j.col, i * 3); smokeAge[i] = 0;
+      }
+    }
+    if (flyover.x > W + 120) { for (const j of flyover.jets) scene.remove(j.mesh); flyover = null; }
+  }
+  let any = false;
+  for (let i = 0; i < SMOKE_N; i++) if (smokeAge[i] < 1) { smokeAge[i] = Math.min(1, smokeAge[i] + dt / SMOKE_LIFE); smokePos[i * 3 + 1] -= dt * 0.25; any = true; }
+  if (any || flyover) { smokeGeo.attributes.position.needsUpdate = true; smokeGeo.attributes.aAge.needsUpdate = true; smokeGeo.attributes.aColor.needsUpdate = true; }
+}
+// ---------- The marching squad on the parade ground ----------
+const squad = { members: [], seg: 0, t: 0, halt: 0, cool: 0, x: SQUAD_PATH[0][0], z: SQUAD_PATH[0][1], yaw: Math.PI / 2 };
+function updateSquad(dt) {
+  if (!squad.members.length) return;
+  const p = player.pos, lead = squad.members[0];
+  squad.cool -= dt;
+  if (squad.halt <= 0 && squad.cool <= 0 && Math.hypot(p.x - lead.x, p.z - lead.z) < 12 && Math.abs(p.y - lead.y) < 4) {
+    squad.halt = 5; squad.cool = 30;
+    for (const c of squad.members) { setBubble(c, c === lead ? 'Squad, halt! Salute the King!' : 'God save the King!', 3.5); if (!c.seen) { c.seen = true; seenCount++; } }
+  }
+  if (squad.halt > 0) { squad.halt -= dt; return; }
+  const a = SQUAD_PATH[squad.seg], b = SQUAD_PATH[(squad.seg + 1) % SQUAD_PATH.length];
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  squad.t += 1.7 * dt;
+  if (squad.t >= len) { squad.t -= len; squad.seg = (squad.seg + 1) % SQUAD_PATH.length; return; }
+  const fx = (b[0] - a[0]) / len, fz = (b[1] - a[1]) / len;
+  squad.x = a[0] + fx * squad.t; squad.z = a[1] + fz * squad.t; squad.yaw = Math.atan2(fx, fz);
+  squad.members.forEach((c, i) => {
+    const row = i >> 1, col = (i & 1) ? 0.9 : -0.9;
+    c.x = squad.x - fx * row * 1.7 + fz * col + 0.5; c.z = squad.z - fz * row * 1.7 - fx * col + 0.5; c.yaw = squad.yaw;
+  });
+}
+
+/* =====================================================================
    17. FACTS BLOCK – random, useless, ironic facts based on real game data
    To add your own fact: add one more line to the FACTS list below.
    "g" contains live game data (see gameData() underneath).
@@ -3192,7 +3467,7 @@ document.addEventListener('keydown', e => {
   if (e.repeat) { keys[e.code] = true; return; }
   keys[e.code] = true;
   if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) selectSlot(n - 1); }
-  if (e.code === 'Space' && !player.riding) {
+  if (e.code === 'Space' && !player.riding && !heli) {
     const now = performance.now();
     if (now - lastSpace < 300) { player.flying = !player.flying; player.vel.y = 0; toast(player.flying ? 'Flying enabled' : 'Flying disabled', 1.2); lastSpace = 0; }
     else lastSpace = now;
@@ -3206,6 +3481,8 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keyup', e => { keys[e.code] = false; });
 function interact() {
   if (player.sitting) { standUp(); return; }
+  if (heli) { exitHeli(); return; }
+  const h = !lookCitizen && nearHeli(); if (h) { boardHeli(h); return; }
   if (!lookCitizen && nearThrone()) { sitOnThrone(); return; }
   if (lookCitizen) { openDialog(lookCitizen); return; }
   if (tryTrainInteract()) return;
@@ -3228,15 +3505,18 @@ function frame(now) {
   if (!worldReady) return;
   if (playing) {
     S.playSeconds += dt;
-    if (!player.riding && !player.sitting) updatePlayer(dt);
+    if (!player.riding && !player.sitting && !heli) updatePlayer(dt);
   }
   updateTrain(dt);
+  updateHelis(dt);
   updateCamera(dt);
   updateKingModel(dt);
   updateSky(dt);
   updateCitizens(dt);
   updateThrone(dt);
   updateFlags();
+  updateFlyover(dt);
+  updateSquad(dt);
   updateTarget();
   updateLookCitizen();
   updateBreaking(dt);
@@ -3250,7 +3530,7 @@ function frame(now) {
   updateSaving(dt);
   renderer.clear();
   renderer.render(scene, camera);
-  if (camMode === 0) { renderer.clearDepth(); renderer.render(handScene, handCam); }
+  if (camMode === 0 && !heli) { renderer.clearDepth(); renderer.render(handScene, handCam); }
 }
 
 function startGame() {
@@ -3268,6 +3548,7 @@ function startGame() {
   buildKingModel();
   buildGalleryStatue();
   buildFlags();
+  buildAirbase();
   if (typeof afterWorldGenerated === 'function') afterWorldGenerated(save);
   if (save) {
     if (save.player) { player.pos.set(save.player.x, save.player.y, save.player.z); player.yaw = save.player.yaw; player.pitch = save.player.pitch; player.flying = !!save.player.flying; }
@@ -3283,7 +3564,7 @@ function startGame() {
   worldReady = true;
   const cta = $('cta'); cta.textContent = 'Click to rule'; cta.classList.remove('loading');
   // debug helpers for the browser console (e.g. __endo.player.pos)
-  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, inv, addItem, countItem, spawnDrop, drops, selectSlot, closeInventory, getMeta, changes, writeSave, openInventory, openDialog, dialogAction, closeDialog, get lookCitizen() { return lookCitizen; }, get dialogOpen() { return dialogOpen; }, setTime: t => dayTime = t, sitOnThrone, standUp, cycleCamera, get camMode() { return camMode; }, get kingModel() { return kingModel; } };
+  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, inv, addItem, countItem, spawnDrop, drops, selectSlot, closeInventory, getMeta, changes, writeSave, openInventory, openDialog, dialogAction, closeDialog, get lookCitizen() { return lookCitizen; }, get dialogOpen() { return dialogOpen; }, setTime: t => dayTime = t, sitOnThrone, standUp, helis, get heli() { return heli; }, startFlyover, squad, cycleCamera, get camMode() { return camMode; }, get kingModel() { return kingModel; } };
 }
 setTimeout(startGame, 50);
 requestAnimationFrame(frame);
