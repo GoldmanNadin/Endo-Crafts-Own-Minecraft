@@ -892,7 +892,8 @@ function genVillage(rng) {
   fill(590, GROUND + 7, 171, 590, GROUND + 8, 174, B.planks);
   G(596, GROUND + 5, 173, B.lamp); G(610, GROUND + 5, 173, B.lamp);
   makeSign('ENDO VILLAGE', 589.94, GROUND + 8, 172.5, -Math.PI / 2, 4, 2);
-  makeSign('ENDO VILLAGE', 603.5, GROUND + 4.9, 169.94, Math.PI, 8, 1.2);
+  fill(598, GROUND + 7, 170, 609, GROUND + 8, 170, B.planks);
+  makeSign('ENDO VILLAGE', 603.5, GROUND + 7.5, 169.94, Math.PI, 11, 1.8);
   reserve(AREA.village[0], AREA.village[1], AREA.village[2], AREA.village[3]);
 }
 function genCountryside(rng) {
@@ -1928,10 +1929,128 @@ $('resetBtn').addEventListener('click', e => {
 });
 
 /* =====================================================================
-   15. TRAIN (added in step 3)
+   15. TRAIN – the Endo Express (locomotive, presidential car, locomotive)
    ===================================================================== */
-function updateTrain(dt) {}
-function tryTrainInteract() { return false; }
+const TRAIN_Z = RAILZ + 0.5, TRAIN_HALF = 12.9, SEAT_Y = 22.3;
+const train = { x: STATION_X, v: 0, target: STATION_X, state: 'idle', wait: 0, home: STATION_X, group: null };
+function trainSideTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 40;
+  const g = c.getContext('2d');
+  g.fillStyle = '#4b1f8f'; g.fillRect(0, 0, 128, 40);
+  g.fillStyle = '#ffd447'; g.fillRect(0, 27, 128, 4);
+  g.fillStyle = '#2a0f55'; g.fillRect(0, 36, 128, 4);
+  for (const x of [6, 108]) { g.fillStyle = '#1b1b2a'; g.fillRect(x, 5, 14, 13); g.fillStyle = '#9fd4ff'; g.fillRect(x + 1, 6, 12, 11); g.fillStyle = '#e8f6ff'; g.fillRect(x + 2, 7, 3, 3); }
+  g.font = 'bold 11px "Courier New", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#000'; g.fillText('ENDO EXPRESS', 65, 17); g.fillStyle = '#ffd447'; g.fillText('ENDO EXPRESS', 64, 16);
+  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearFilter;
+  return t;
+}
+function buildTrain() {
+  const g = new THREE.Group();
+  const lam = c => new THREE.MeshLambertMaterial({ color: c });
+  const purple = lam(0x5a2aa8), darkPurple = lam(0x3a1870), gold = lam(0xf2c230), grey = lam(0x6b6f78), black = lam(0x1b1b1f), carpet = lam(0xb0203a);
+  const add = (parent, w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); parent.add(m); return m; };
+  const wheels = (parent, x0) => { for (const x of [x0 - 3, x0 + 3]) for (const z of [-1.05, 1.05]) add(parent, 0.75, 0.75, 0.25, x, 21.4, z, black); };
+  // presidential open car with a golden throne in the middle
+  add(g, 9, 0.5, 2.4, 0, 21.6, 0, grey);
+  add(g, 9, 0.15, 2.6, 0, 21.925, 0, darkPurple);
+  add(g, 8.4, 0.03, 1.3, 0, 22.01, 0, carpet);
+  for (const z of [-1.24, 1.24]) { add(g, 9, 0.7, 0.12, 0, 22.35, z, purple); add(g, 9, 0.1, 0.18, 0, 22.74, z, gold); }
+  for (const x of [-4.44, 4.44]) { add(g, 0.12, 0.7, 2.6, x, 22.35, 0, purple); add(g, 0.18, 0.1, 2.6, x, 22.74, 0, gold); }
+  add(g, 1.1, 0.45, 1.0, 0, 22.22, 0, gold);                 // seat
+  add(g, 1.1, 1.0, 0.22, 0, 22.75, -0.62, gold);             // backrest
+  add(g, 0.25, 0.2, 0.25, -0.4, 23.35, -0.62, gold); add(g, 0.25, 0.2, 0.25, 0.4, 23.35, -0.62, gold);
+  for (const x of [-0.6, 0.6]) add(g, 0.18, 0.5, 1.0, x, 22.55, 0, darkPurple); // armrests
+  for (const x of [-4.2, 4.2]) for (const z of [-1.05, 1.05]) {
+    add(g, 0.07, 1.4, 0.07, x, 23.1, z, gold);
+    add(g, 0.6, 0.35, 0.03, x + (x > 0 ? -0.33 : 0.33), 23.6, z, purple);
+  }
+  wheels(g, 0);
+  // two locomotives (one at each end, so the train never has to turn around)
+  const sideTex = trainSideTexture(), sideMat = new THREE.MeshLambertMaterial({ map: sideTex });
+  for (const s of [-1, 1]) {
+    const lo = new THREE.Group(); lo.position.x = s * 8.9; g.add(lo);
+    add(lo, 8, 2.4, 2.6, 0, 23.0, 0, [purple, purple, grey, black, sideMat, sideMat]);
+    add(lo, 7.6, 0.3, 2.3, 0, 24.35, 0, grey);
+    add(lo, 1.0, 1.6, 2.4, s * 4.4, 22.6, 0, darkPurple);
+    add(lo, 0.2, 0.25, 2.7, s * 4.0, 23.9, 0, gold);
+    const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
+    for (const z of [-0.8, 0.8]) add(lo, 0.06, 0.3, 0.4, s * 4.93, 22.9, z, lightMat);
+    add(lo, 1.8, 0.8, 0.8, -s * 1.5, 24.8, 0, darkPurple);   // roof unit
+    add(lo, 0.5, 0.12, 0.2, s * 4.6, 21.45, 0, grey);       // coupler
+    wheels(lo, 0);
+  }
+  g.position.set(train.x, 0, TRAIN_Z);
+  scene.add(g);
+  train.group = g;
+}
+function departTo(x) { train.target = x; train.state = 'moving'; }
+function boardTrain() {
+  player.riding = true; player.flying = false; player.vel.set(0, 0, 0);
+  S.trainRides++;
+  train.home = train.x; train.wait = 2.5;
+  toast('Welcome aboard the Endo Express, Mr. President! Departing in 2 seconds...', 3);
+}
+function exitTrain() {
+  player.riding = false;
+  player.pos.set(clamp(train.x, 242, 614), 22.01, 172.5);
+  player.vel.set(0, 0, 0);
+  toast('Have a glorious day, Mr. President!', 2);
+}
+const atCentralStation = p => p.x > 228 && p.x < 300 && p.z > 155 && p.z < 192;
+const atVillageStation = p => p.x > 575 && p.x < 625 && p.z > 160 && p.z < 182;
+function tryTrainInteract() {
+  const p = player.pos;
+  if (player.riding) {
+    if (train.state !== 'idle') toast('Please wait until the train stops, Mr. President.', 2);
+    else exitTrain();
+    return true;
+  }
+  if (train.state === 'idle' && Math.abs(p.x - train.x) < TRAIN_HALF + 1.5 && Math.abs(p.z - TRAIN_Z) < 6 && Math.abs(p.y - 22) < 4) { boardTrain(); return true; }
+  const central = atCentralStation(p), village = atVillageStation(p);
+  if (central || village) {
+    const want = central ? STATION_X : VILLAGE_X;
+    if (train.state === 'moving') toast('The Endo Express is on its way. Please stand behind the yellow line!', 2.5);
+    else if (Math.abs(train.x - want) > 1) { departTo(want); toast('You called the Endo Express. It is on its way, Mr. President!', 3); }
+    else toast('Walk up to the train and press R to board.', 2);
+    return true;
+  }
+  return false;
+}
+function updateTrain(dt) {
+  if (!train.group) return;
+  if (train.state === 'idle' && player.riding && train.wait > 0) {
+    train.wait -= dt;
+    if (train.wait <= 0) {
+      const to = Math.abs(train.x - STATION_X) < 1 ? VILLAGE_X : STATION_X;
+      departTo(to);
+      toast(to === VILLAGE_X ? 'Next stop: Endo Village (the countryside)' : 'Next stop: Endo Central Station', 3);
+    }
+  } else if (train.state === 'moving') {
+    const dist = train.target - train.x, ad = Math.abs(dist);
+    if (ad < 0.02) {
+      train.x = train.target; train.v = 0; train.state = 'idle';
+      const name = train.x === VILLAGE_X ? 'Endo Village' : 'Endo Central Station';
+      if (player.riding) {
+        if (Math.abs(train.x - train.home) > 1) { train.wait = 8; toast(`Arrived at ${name}! Press R to get off. Returning in 8 seconds...`, 5); }
+        else toast(`Back at ${name}. Press R to get off. Press R again near the train to ride once more!`, 5);
+      }
+    } else {
+      const desired = Math.min(24, Math.sqrt(2 * 4 * ad));
+      train.v += clamp(desired - train.v, -10 * dt, 4 * dt);
+      train.x += Math.sign(dist) * Math.min(Math.max(train.v, 0.3) * dt, ad);
+    }
+  }
+  train.group.position.x = train.x;
+  if (player.riding) {
+    player.pos.set(train.x, SEAT_Y, TRAIN_Z);
+    player.vel.set(0, 0, 0);
+  } else if (train.state === 'moving') {
+    // gently push the player out of the way of a moving train
+    const p = player.pos;
+    if (Math.abs(p.x - train.x) < TRAIN_HALF + 0.3 && Math.abs(p.z - TRAIN_Z) < 1.7 && p.y < 25 && p.y > 19) p.z = p.z > TRAIN_Z ? TRAIN_Z + 1.8 : TRAIN_Z - 1.8;
+  }
+}
 
 /* =====================================================================
    16. CITIZENS (added in step 4)
@@ -2048,6 +2167,7 @@ function startGame() {
   for (let i = 0; i < blocks.length; i++) counts[blocks[i]]++;
   computeAllLight();
   buildClouds();
+  buildTrain();
   if (typeof afterWorldGenerated === 'function') afterWorldGenerated(save);
   if (save) {
     if (save.player) { player.pos.set(save.player.x, save.player.y, save.player.z); player.yaw = save.player.yaw; player.pitch = save.player.pitch; player.flying = !!save.player.flying; }
@@ -2062,7 +2182,7 @@ function startGame() {
   for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { const c = getChunk(pcx + dx, pcz + dz); if (c) buildChunk(c); }
   worldReady = true;
   const cta = $('cta'); cta.textContent = 'Click to rule'; cta.classList.remove('loading');
-  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, setTime: t => dayTime = t };
+  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, setTime: t => dayTime = t };
 }
 setTimeout(startGame, 50);
 requestAnimationFrame(frame);
