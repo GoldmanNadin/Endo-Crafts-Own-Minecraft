@@ -733,6 +733,8 @@ function statue() {
     if ((x + z) % 2 === 0) G(x, y0 + 19, z, B.gold);
   }
   STATS_GEN.statueTop = y0 + 19;
+  makeSign('PRESIDENT ENDO', 144, GROUND + 2.5, 172.03, 0, 7.4, 1.3);
+  makeSign('OUR GLORIOUS LEADER', 144, GROUND + 2.5, 163.97, Math.PI, 7.4, 1.3);
 }
 function plaza(lx0, lz0, lx1, lz1, rng) {
   const cx = STATUE.x, cz = STATUE.z;
@@ -1403,7 +1405,7 @@ function rebuildDirtyNow() { for (const c of chunks) if (c.built && c.dirty) bui
    9. PLAYER – movement, physics and collision
    ===================================================================== */
 const S = { broken: 0, placed: 0, jumps: 0, walked: 0, flySeconds: 0, sneaks: 0, trainRides: 0, factsRead: 0, playSeconds: 0, days: 0 };
-const player = { pos: new THREE.Vector3(SPAWN.x, SPAWN.y, SPAWN.z), vel: new THREE.Vector3(), yaw: 0, pitch: 0, onGround: false, flying: false, inWater: false, sneaking: false, riding: false };
+const player = { pos: new THREE.Vector3(SPAWN.x, SPAWN.y, SPAWN.z), vel: new THREE.Vector3(), yaw: 0, pitch: 0.38, onGround: false, flying: false, inWater: false, sneaking: false, riding: false };
 const PW = 0.3, PH = 1.8;
 const keys = {};
 let playing = false, inventoryOpen = false, worldReady = false;
@@ -2288,9 +2290,69 @@ function updateHUDExtra() {
 function afterWorldGenerated(save) { spawnCitizens(save); }
 
 /* =====================================================================
-   17. FACTS BLOCK (added in step 5)
+   17. FACTS BLOCK – random, useless, ironic facts based on real game data
+   To add your own fact: add one more line to the FACTS list below.
+   "g" contains live game data (see gameData() underneath).
    ===================================================================== */
-function showFact() { showFactText('Facts coming soon.'); }
+const FACTS = [
+  g => `You broke ${g.broken} blocks and are still 0% smarter.`,
+  g => `This world has ${g.trees} trees. None of them have names.`,
+  g => `You are ${g.height} blocks above the ground. Congrats, I guess.`,
+  g => `You placed ${g.placed} blocks. The construction union is "concerned".`,
+  g => `${g.citizens} citizens live here. ${g.seen} of them have seen your face. The rest are still recovering from the excitement.`,
+  g => `You walked ${g.walked} blocks. Your step counter would be proud, if you had one.`,
+  g => `You jumped ${g.jumps} times. Gravity won every single time.`,
+  g => `This Facts Block is ${g.statueDist} blocks away from your golden statue. Humble.`,
+  g => `There are ${g.factsBlocks} Facts Blocks in this world. This one is the most factual.`,
+  g => `You have been ruling for ${g.minutes} minutes. No elections were held.`,
+  g => `Your approval rating is ${g.approval}%. The other ${100 - g.approval}% have not met you yet. Their loss.`,
+  g => `You rode the Endo Express ${g.trainRides} times. It never asked you for a ticket.`,
+  g => `You have read ${g.factsRead} facts so far. Your brain is exactly as full as before.`,
+  g => `It is ${g.time} in Endo Craft. Time is a social construct anyway.`,
+  g => `The tallest skyscraper is ${g.tallest} blocks high. Still shorter than your ego.`,
+  g => `You are holding ${g.holding}. A bold choice, Mr. President.`,
+  g => `There are ${g.clouds} clouds in the sky. Every single one is made of cubes. Like you.`,
+  g => `You are standing at X ${g.x}, Z ${g.z}. Somewhere, a map is jealous.`,
+  g => `You flew for ${g.flySeconds} seconds. The birds have filed an official complaint.`,
+  g => `There are ${g.gold} gold blocks in this world. All of them belong to you, obviously.`,
+  g => `You sneaked ${g.sneaks} times. Nobody noticed. That was the point.`,
+  g => `This world contains ${g.totalBlocks} blocks. You personally touched ${g.broken + g.placed} of them.`,
+  g => `There are ${g.glass} glass blocks here. Number of windows you have cleaned: 0.`,
+  g => `${g.lights} torches and lamps light this world. The electricity bill is paid by the citizens.`,
+  g => `The sun has risen ${g.days} times since you took office. Very loyal sun.`,
+  g => `The world is ${g.worldW} by ${g.worldD} blocks. You own all of it. And the clouds.`,
+  g => `This fact was picked at random from ${g.factCount} facts. You won the useless lottery.`,
+  g => `Your statue is ${g.statueHeight} blocks tall. You are 2 blocks tall. Think about it.`,
+  g => `Wool comes in 8 colors here. Number of sheep: 0. Nobody knows where the wool comes from.`,
+  g => `The river is crossed by exactly 1 bridge. Engineers suggest naming it "Endo Bridge". Shocking.`,
+  g => `There are ${g.water} water blocks in this world. None of them are drinkable. Probably.`,
+  g => `${g.leaves} leaf blocks are hanging around in this world. Literally.`,
+];
+function gameData() {
+  const p = player.pos;
+  let gy = Math.floor(p.y) - 1;
+  while (gy > 0 && !SOLID[getBlock(Math.floor(p.x), gy, Math.floor(p.z))]) gy--;
+  let total = 0; for (let i = 1; i < 256; i++) total += counts[i];
+  const fmt = n => n.toLocaleString('en-US');
+  return {
+    broken: S.broken, placed: S.placed, jumps: S.jumps, sneaks: S.sneaks, trainRides: S.trainRides, factsRead: S.factsRead, days: S.days,
+    walked: Math.round(S.walked), flySeconds: Math.round(S.flySeconds), minutes: Math.floor(S.playSeconds / 60),
+    trees: STATS_GEN.trees, clouds: STATS_GEN.clouds, tallest: STATS_GEN.tallest, statueHeight: STATS_GEN.statueTop - GROUND,
+    height: Math.max(0, Math.round(p.y - (gy + 1))), x: Math.floor(p.x), z: Math.floor(p.z),
+    citizens: citizens.length, seen: seenCount, approval: Math.round(50 + 50 * seenCount / Math.max(1, citizens.length)),
+    statueDist: Math.round(Math.hypot(p.x - STATUE.x, p.z - STATUE.z)), factsBlocks: counts[B.facts], factCount: FACTS.length,
+    time: timeString(), holding: hotbar[selectedSlot] ? BLOCKS[hotbar[selectedSlot]].label : 'absolutely nothing',
+    gold: fmt(counts[B.gold]), glass: fmt(counts[B.glass] + counts[B.tinted_glass]), lights: fmt(counts[B.torch] + counts[B.lamp]),
+    water: fmt(counts[B.water]), leaves: fmt(counts[B.leaves]), totalBlocks: fmt(total), worldW: W, worldD: D,
+  };
+}
+let lastFact = -1;
+function showFact() {
+  S.factsRead++;
+  let i; do { i = Math.floor(rand() * FACTS.length); } while (i === lastFact && FACTS.length > 1);
+  lastFact = i;
+  showFactText(FACTS[i](gameData()));
+}
 
 /* =====================================================================
    18. INPUT
@@ -2411,7 +2473,8 @@ function startGame() {
   for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { const c = getChunk(pcx + dx, pcz + dz); if (c) buildChunk(c); }
   worldReady = true;
   const cta = $('cta'); cta.textContent = 'Click to rule'; cta.classList.remove('loading');
-  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, setTime: t => dayTime = t };
+  // debug helpers for the browser console (e.g. __endo.player.pos)
+  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, hotbar, getMeta, changes, writeSave, openInventory, setTime: t => dayTime = t };
 }
 setTimeout(startGame, 50);
 requestAnimationFrame(frame);
