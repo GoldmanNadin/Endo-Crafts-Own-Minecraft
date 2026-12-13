@@ -63,6 +63,19 @@
   #invTooltip { position: fixed; padding: 3px 7px; background: #1b0a33; border: 2px solid #6a2fd0; color: #fff; font-size: 13px; pointer-events: none; z-index: 30; }
   #dragGhost { position: fixed; width: 44px; height: 44px; pointer-events: none; z-index: 40; image-rendering: pixelated; }
 
+  /* Citizen dialog */
+  #lookHint { position: fixed; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); font-size: 14px; padding: 2px 8px; background: rgba(0,0,0,0.5); pointer-events: none; }
+  #dialog { position: fixed; left: 0; right: 0; bottom: 90px; display: flex; justify-content: center; z-index: 15; }
+  #dialog .panel { width: 640px; max-width: 94vw; background: rgba(28, 12, 52, 0.94); border: 4px solid #ffd447; box-shadow: 6px 6px 0 rgba(0,0,0,0.6); padding: 12px 16px; }
+  .dlg-head { font-weight: bold; font-size: 20px; color: #ffd447; text-shadow: 2px 2px 0 #000; }
+  .dlg-head small { font-size: 14px; color: #c9b8ff; margin-left: 8px; }
+  #dlgText { margin: 10px 0 12px; font-size: 16px; line-height: 1.35; min-height: 44px; }
+  #dlgButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .dlg-btn { font-family: inherit; font-size: 14px; text-align: left; padding: 7px 10px; background: #4a2a88; color: #fff; border: 3px solid #000; box-shadow: inset -3px -3px 0 rgba(0,0,0,0.35), inset 3px 3px 0 rgba(255,255,255,0.18); cursor: pointer; }
+  .dlg-btn:hover { background: #6a3fc0; }
+  .dlg-btn b { color: #ffd447; margin-right: 6px; }
+  #dialog .inv-hint { color: #bbb; }
+
   /* Start / pause screen */
   #startScreen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(60,20,110,0.82), rgba(5,0,20,0.94)); cursor: pointer; z-index: 20; }
   #startScreen h1 { margin: 0; font-size: 84px; color: #ffd447; letter-spacing: 6px; text-shadow: 5px 5px 0 #7a3cff, 10px 10px 0 #000; font-family: "Courier New", monospace; }
@@ -88,6 +101,15 @@
 <div id="regionTitle" class="px-text"></div>
 <div id="toast" class="px-text"></div>
 <div id="itemName" class="px-text"></div>
+<div id="lookHint" class="px-text hidden"></div>
+<div id="dialog" class="hidden">
+  <div class="panel">
+    <div class="dlg-head"><span id="dlgName"></span> <small id="dlgJob"></small></div>
+    <div id="dlgText"></div>
+    <div id="dlgButtons"></div>
+    <div class="inv-hint">Click an option or press its number. R or Esc to leave.</div>
+  </div>
+</div>
 <div id="hotbar"></div>
 
 <div id="inventory" class="hidden">
@@ -117,7 +139,7 @@
     <span><b>Middle click</b></span><span>Pick block</span>
     <span><b>1-9 / Wheel</b></span><span>Select hotbar slot</span>
     <span><b>E</b></span><span>Inventory</span>
-    <span><b>R</b></span><span>Interact (train, Facts Block)</span>
+    <span><b>R</b></span><span>Talk to people / interact (train, Facts Block)</span>
     <span><b>V</b></span><span>Camera: first / behind / front</span>
     <span><b>N</b></span><span>Skip time (+6 hours)</span>
   </div>
@@ -1433,7 +1455,7 @@ function rebuildDirtyNow() { for (const c of chunks) if (c.built && c.dirty) bui
 /* =====================================================================
    9. PLAYER – movement, physics and collision
    ===================================================================== */
-const S = { broken: 0, placed: 0, jumps: 0, walked: 0, flySeconds: 0, sneaks: 0, trainRides: 0, factsRead: 0, playSeconds: 0, days: 0 };
+const S = { broken: 0, placed: 0, jumps: 0, walked: 0, flySeconds: 0, sneaks: 0, trainRides: 0, factsRead: 0, playSeconds: 0, days: 0, favor: 0, gifts: 0, tasks: 0 };
 const player = { pos: new THREE.Vector3(SPAWN.x, SPAWN.y, SPAWN.z), vel: new THREE.Vector3(), yaw: 0, pitch: 0.62, onGround: false, flying: false, inWater: false, sneaking: false, riding: false };
 const PW = 0.3, PH = 1.8;
 const keys = {};
@@ -1960,6 +1982,11 @@ function cycleCamera() {
    13. USER INTERFACE – hotbar, inventory, HUD, messages
    ===================================================================== */
 const $ = id => document.getElementById(id);
+// Item helpers (creative version, replaced by the real inventory later)
+function heldItemId() { return hotbar[selectedSlot] || 0; }
+function countItem(id) { return 999; }
+function removeItem(id, n) { return true; }
+function addItem(id, n) { return true; }
 const hotbar = [B.grass, B.dirt, B.stone, B.planks, B.glass, B.bricks, B.gold, B.torch, B.facts];
 let selectedSlot = 0;
 const iconCache = {};
@@ -2083,7 +2110,7 @@ function writeSave() {
     const data = {
       v: 1, changes: [...changes].map(([k, v]) => [k, v[0], v[1]]),
       player: { x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, pitch: player.pitch, flying: player.flying },
-      stats: S, hotbar, time: dayTime, seen: typeof citizens !== 'undefined' ? citizens.filter(c => c.seen).map(c => c.idx) : [],
+      stats: S, hotbar, time: dayTime, seen: citizens.filter(c => c.seen).map(c => c.idx), questsDone: citizens.filter(c => c.quest && c.quest.done).map(c => c.idx),
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
   } catch (e) { console.warn('Save failed', e); }
@@ -2307,7 +2334,8 @@ function spawnCitizens(save) {
   const r = mulberry32(777);
   const add = (kind, x, y, z, rect, yaw) => {
     const c = { idx: citizens.length, kind, rect, x, y, z, yaw, bodyYaw: yaw, state: kind === 'guard' ? 'guard' : 'walk', timer: r() * 4, cooldown: 0, phase: r() * 6, seen: false, parts: makeCharacter(kind, r), bubble: null, bubbleTimer: 0, speed: kind === 'farmer' ? 1.0 : 1.3, home: [x, z, yaw], jump: 0, stuck: 0, cheerT: r() * 3 };
-    citizens.push(c);
+    citizens.push(c); giveIdentity(c);
+    return c;
   };
   for (const g of CITIZEN_GROUPS) for (let i = 0; i < g.n; i++) {
     for (let t = 0; t < 400; t++) {
@@ -2321,6 +2349,7 @@ function spawnCitizens(save) {
   }
   for (const [x, z] of GUARD_POSTS) add('guard', x, 35, z, null, 0);
   if (save && save.seen) for (const i of save.seen) if (citizens[i]) citizens[i].seen = true;
+  if (save && save.questsDone) for (const i of save.questsDone) if (citizens[i] && citizens[i].quest) citizens[i].quest.done = true;
   seenCount = citizens.filter(c => c.seen).length;
 }
 function setBubble(c, text, secs) {
@@ -2362,7 +2391,7 @@ function updateCitizen(c, dt) {
   const p = player.pos, parts = c.parts;
   const dx = p.x - c.x, dz = p.z - c.z, dist = Math.hypot(dx, dz), dy = p.y - c.y;
   c.cooldown -= dt;
-  let moving = false, bow = 0, armsUp = 0, salute = 0;
+  let moving = false, bow = 0, armsUp = 0, salute = 0, anim = '';
   if (c.kind === 'fan') {
     if (onBalcony && c.state !== 'gather' && c.state !== 'cheer') { c.state = 'gather'; c.stuck = 0; }
     if (!onBalcony && (c.state === 'gather' || c.state === 'cheer')) { c.state = 'walk'; c.timer = 1; if (c.bubble) c.bubble.visible = false; }
@@ -2403,6 +2432,15 @@ function updateCitizen(c, dt) {
       if (!moving) { c.stuck += dt; if (c.stuck > 4) { c.x = tx; c.z = tz; } }
       break;
     }
+    case 'talk': c.yaw = Math.atan2(dx, dz); break;
+    case 'react': { // reaction to the King in a conversation
+      c.yaw = Math.atan2(dx, dz); c.animT += dt; anim = c.anim;
+      if (anim === 'jump') { c.jump = Math.abs(Math.sin(c.animT * 7)) * 0.5; armsUp = 1; }
+      if (anim === 'bow') bow = c.animT < 2 ? Math.sin(c.animT / 2 * Math.PI) * 1.1 : 0;
+      c.timer -= dt;
+      if (c.timer <= 0) { c.state = talkTarget === c ? 'talk' : 'walk'; c.timer = 1.5; c.cooldown = 8; }
+      break;
+    }
     case 'cheer': {
       c.yaw = Math.atan2(dx, dz);
       c.cheerT -= dt;
@@ -2412,7 +2450,7 @@ function updateCitizen(c, dt) {
       break;
     }
   }
-  if (c.state !== 'cheer') c.jump = Math.max(0, c.jump - dt * 2);
+  if (c.state !== 'cheer' && anim !== 'jump') c.jump = Math.max(0, c.jump - dt * 2);
   // animation: legs and arms swing in opposite directions, head leads the turn
   if (moving) c.phase += dt * c.speed * 5.5;
   const swing = moving ? Math.sin(c.phase) : 0, k = Math.min(1, dt * 10);
@@ -2420,12 +2458,16 @@ function updateCitizen(c, dt) {
   parts.legR.rotation.x += (-swing * 0.7 - parts.legR.rotation.x) * k;
   const armSwing = -swing * 0.6;
   const wave = Math.sin(performance.now() / 1000 * 9 + c.idx) * 0.35;
-  parts.armL.rotation.x += ((armsUp ? -2.7 + wave : armSwing) - parts.armL.rotation.x) * k;
-  parts.armR.rotation.x += ((armsUp ? -2.7 - wave : salute ? -2.3 : -armSwing) - parts.armR.rotation.x) * k;
-  parts.armR.rotation.z += ((salute ? -0.5 : 0) - parts.armR.rotation.z) * k;
+  let aLx = armsUp ? -2.7 + wave : armSwing, aRx = armsUp ? -2.7 - wave : salute ? -2.3 : -armSwing, aLz = 0, aRz = salute ? -0.5 : 0;
+  if (anim === 'clap') { const s = Math.abs(Math.sin(performance.now() / 1000 * 9)) * 0.35; aLx = aRx = -1.3; aLz = -0.05 - s; aRz = 0.05 + s; }
+  if (anim === 'wave') { aRx = -2.8; aRz = -0.3 + Math.sin(performance.now() / 1000 * 10) * 0.45; }
+  parts.armL.rotation.x += (aLx - parts.armL.rotation.x) * k;
+  parts.armR.rotation.x += (aRx - parts.armR.rotation.x) * k;
+  parts.armL.rotation.z += (aLz - parts.armL.rotation.z) * k;
+  parts.armR.rotation.z += (aRz - parts.armR.rotation.z) * k;
   parts.upper.rotation.x += (bow * 0.75 - parts.upper.rotation.x) * Math.min(1, dt * 8);
   c.bodyYaw += angleDiff(c.yaw, c.bodyYaw) * Math.min(1, dt * 5);
-  const look = (c.state === 'worship' || c.state === 'cheer') ? -clamp(Math.atan2(dy + 0.3, Math.max(dist, 0.5)), -0.6, 0.6) : 0;
+  const look = (c.state === 'worship' || c.state === 'cheer' || c.state === 'talk' || c.state === 'react') ? -clamp(Math.atan2(dy + 0.3, Math.max(dist, 0.5)), -0.6, 0.6) : 0;
   parts.head.rotation.y = clamp(angleDiff(c.yaw, c.bodyYaw), -0.8, 0.8) + (c.state === 'idle' ? Math.sin(performance.now() / 900 + c.idx) * 0.5 : 0);
   parts.head.rotation.x += (look - parts.head.rotation.x) * k;
   parts.root.position.set(c.x, c.y + c.jump, c.z);
@@ -2446,14 +2488,148 @@ function updateCitizens(dt) {
     updateCitizen(c, dt);
   }
 }
+/* ---------- Talking to citizens (look at someone and press R) ---------- */
+const FIRST_NAMES = ['Anna', 'Ben', 'Clara', 'David', 'Emma', 'Felix', 'Greta', 'Hugo', 'Ida', 'Jonas', 'Klara', 'Leo', 'Mia', 'Noah', 'Olga', 'Paul', 'Rosa', 'Sam', 'Tilda', 'Udo', 'Vera', 'Willy', 'Yara', 'Zeno', 'Lotte', 'Max', 'Nina', 'Oskar', 'Pia', 'Ruben', 'Selma', 'Theo'];
+const LAST_NAMES = ['Blockwood', 'Cobble', 'Pebble', 'Stonefield', 'Goldbrick', 'Haystack', 'Brickman', 'Leafly', 'Sandberg', 'Glassby', 'Woolsey', 'Torchwell', 'Planksen', 'Gravelton', 'Mossbridge', 'Cubeson'];
+// Every job has a greeting, an answer to "how are you?" and maybe a small task (item, amount)
+const JOBS = {
+  'Baker':          { greet: 'Fresh bread for the whole kingdom, every single morning!', how: 'Wonderful! My crown-shaped rolls sold out again!', want: ['wheat', 4] },
+  'Gardener':       { greet: 'The royal flowers are blooming just for you, Your Majesty.', how: 'Very well! The roses even grow in straight lines now.', want: ['flower_red', 3] },
+  'Florist':        { greet: 'Would Your Majesty like a flower? Everything is in bloom!', how: 'Splendid! Business is blooming, if you know what I mean.', want: ['flower_yellow', 3] },
+  'Tourist':        { greet: 'Wow, the real King Endo! My friends back home will never believe this!', how: 'Amazing! This is the most peaceful kingdom I have ever visited.', want: ['flower_yellow', 2] },
+  'Teacher':        { greet: 'Today we learn about the history of the Kingdom of Endo!', how: 'Great! The children drew pictures of you all morning.', want: ['glass', 3] },
+  'Painter':        { greet: 'Hold still, Your Majesty, I am painting your portrait!', how: 'Inspired! I painted your crown 47 times this week.', want: ['sand', 6] },
+  'Musician':       { greet: 'I wrote a new song: "Blocky King, Golden Crown"!', how: 'In tune, Your Majesty! La la laaa!', want: ['log', 3] },
+  'Shopkeeper':     { greet: 'Welcome! For Your Majesty, everything is free today!', how: 'Busy, busy! Everybody wants royal souvenirs.', want: ['log', 4] },
+  'Postman':        { greet: 'A letter for you, Your Majesty! It says "We love you".', how: 'My feet hurt, but every house got its mail!', want: ['planks', 4] },
+  'Librarian':      { greet: 'Shhh... oh, it is the King! Welcome, Your Majesty!', how: 'Quietly happy. We have 300 books about you.', want: ['planks', 5] },
+  'Chef':           { greet: 'Tonight I cook a royal feast. Hungry, Your Majesty?', how: 'Delicious! I just invented golden pancakes.', want: ['wheat', 3] },
+  'Builder':        { greet: 'I am building a new house for the kingdom!', how: 'Solid as a rock! The new houses are almost done.', want: ['planks', 5] },
+  'Mason':          { greet: 'Stone by stone we build the most beautiful city!', how: 'Strong! I carried 200 blocks today.', want: ['cobblestone', 8] },
+  'Farmer':         { greet: 'The fields are full and golden, Your Majesty!', how: 'Happy! The wheat grows better when you visit.', want: ['dirt', 10] },
+  'Train Driver':   { greet: 'The Endo Express is ready whenever you are, Your Majesty!', how: 'Right on time, as always!', want: ['gravel', 6] },
+  'Station Master': { greet: 'Welcome to Endo Central Station, Your Majesty!', how: 'Very well! No train has ever been late in this kingdom.', want: ['gravel', 6] },
+  'Conductor':      { greet: 'Tickets please! Oh... Your Majesty never needs one!', how: 'Wonderful, thank you for asking!', want: null },
+  'Fan Club Leader':{ greet: 'The Royal Fan Club has 12 members and 12 golden badges!', how: 'Fantastic! We are planning a parade for you!', want: ['glass', 2] },
+  'Royal Guard':    { greet: 'God save the King!', how: 'On duty, Your Majesty!', want: null },
+};
+const JOBS_BY_KIND = {
+  citizen: ['Baker', 'Gardener', 'Tourist', 'Teacher', 'Painter', 'Musician', 'Shopkeeper', 'Postman', 'Librarian', 'Chef', 'Builder', 'Mason', 'Florist'],
+  farmer: ['Farmer'], staff: ['Train Driver', 'Station Master', 'Conductor'], fan: ['Gardener', 'Tourist', 'Florist', 'Fan Club Leader'], guard: ['Royal Guard'],
+};
+const QUEST_REWARDS = [['gold', 2], ['torch', 8], ['lamp', 2], ['glass', 6], ['wool_red', 6], ['bricks', 8]];
+const WAVE_LINES = ['*waves back happily*', 'Hello, Your Majesty! *waves*', 'The King waved at ME! Best day ever!', 'Hi hi hi! *waves with both hands*'];
+const GIFT_LINES = ['A {item}?! For ME? I will treasure it forever!', 'Thank you, Your Majesty! A real royal {item}!', 'I will put this {item} on my wall at home!', 'Wow! The King gave me a {item}!'];
+const MAX_FAVOR = 25; // approval points you can earn with gifts and tasks
+function giveIdentity(c) {
+  const r = mulberry32(4242 + c.idx * 31);
+  c.name = pick(FIRST_NAMES, r) + ' ' + pick(LAST_NAMES, r);
+  c.job = pick(JOBS_BY_KIND[c.kind] || ['Tourist'], r);
+  const want = JOBS[c.job] && JOBS[c.job].want;
+  if (want && r() < 0.45) { const rw = pick(QUEST_REWARDS, r); c.quest = { id: B[want[0]], n: want[1], reward: B[rw[0]], rn: rw[1], done: false }; }
+}
+let talkTarget = null, lookCitizen = null, dialogOpen = false;
+const _cRay = new THREE.Vector3();
+function findLookCitizen() { // which citizen is under the crosshair?
+  let best = null, bestT = 5.5;
+  if (target) bestT = Math.min(bestT, target.t);
+  if (player.riding || dialogOpen) return null;
+  for (const c of citizens) {
+    if (!c.parts.root.visible || Math.abs(c.x - eyePos.x) > 7 || Math.abs(c.z - eyePos.z) > 7) continue;
+    const r = rayBox(eyePos, lookDir, [c.x - 0.35, c.y + c.jump, c.z - 0.35, c.x + 0.35, c.y + c.jump + (c.tall || 1.95), c.z + 0.35]);
+    if (r && r.t >= 0 && r.t < bestT) { bestT = r.t; best = c; }
+  }
+  return best;
+}
+let lookHintFor = null;
+function updateLookCitizen() {
+  lookCitizen = findLookCitizen();
+  if (lookCitizen === lookHintFor) return;
+  lookHintFor = lookCitizen;
+  const h = $('lookHint');
+  if (lookCitizen) { h.textContent = lookCitizen.silent ? `${lookCitizen.name} (on duty)` : `[R] Talk to ${lookCitizen.name}`; h.classList.remove('hidden'); }
+  else h.classList.add('hidden');
+}
+function citizenSay(c, text, anim, secs = 2.6) {
+  setBubble(c, text, 3.5);
+  c.state = 'react'; c.anim = anim; c.animT = 0; c.timer = secs;
+}
+function openDialog(c) {
+  if (c.silent) { c.onKing && c.onKing(); return; }
+  talkTarget = c; dialogOpen = true;
+  c.state = 'talk';
+  if (!c.seen) { c.seen = true; seenCount++; saveDirty = true; }
+  for (const k in keys) keys[k] = false; mouseLeft = false;
+  $('dlgName').textContent = c.name;
+  $('dlgJob').textContent = c.job;
+  let text = JOBS[c.job] ? JOBS[c.job].greet : 'Hello, Your Majesty!';
+  if (c.quest && !c.quest.done) text += ` By the way... can you bring me ${c.quest.n} ${BLOCKS[c.quest.id].label}? I would be so grateful!`;
+  $('dlgText').textContent = text;
+  setBubble(c, JOBS[c.job] ? JOBS[c.job].greet : 'Hello!', 3);
+  renderDialogButtons();
+  $('dialog').classList.remove('hidden');
+  $('lookHint').classList.add('hidden'); lookHintFor = null;
+  document.exitPointerLock();
+}
+function renderDialogButtons() {
+  const c = talkTarget, held = heldItemId();
+  const opts = [['wave', 'Wave'], ['how', 'Ask how they are'], ['gift', held ? `Give a gift (1 ${BLOCKS[held].label})` : 'Give a gift (hold an item first)'], ['fact', 'Ask for a fact']];
+  if (c.quest && !c.quest.done) opts.push(['quest', `Hand over ${c.quest.n} ${BLOCKS[c.quest.id].label} (you have ${countItem(c.quest.id)})`]);
+  opts.push(['bye', 'Goodbye']);
+  $('dlgButtons').innerHTML = opts.map(([k, label], i) => `<button class="dlg-btn" data-act="${k}"><b>${i + 1}</b> ${label}</button>`).join('');
+}
+function dialogAction(act) {
+  const c = talkTarget; if (!c) return;
+  let reply = '';
+  if (act === 'bye') { closeDialog(); return; }
+  if (act === 'wave') { swingHand(); reply = pick(WAVE_LINES); citizenSay(c, reply, rand() < 0.5 ? 'wave' : 'bow'); }
+  else if (act === 'how') { reply = JOBS[c.job] ? JOBS[c.job].how : 'Great, thank you!'; citizenSay(c, reply, 'clap'); }
+  else if (act === 'fact') {
+    S.factsRead++;
+    const f = FACTS[Math.floor(rand() * FACTS.length)](gameData());
+    reply = 'Did you know? ' + f; citizenSay(c, 'Did you know...?', 'bow');
+  } else if (act === 'gift') {
+    const id = heldItemId();
+    if (!id) reply = '(You have nothing in your hand. Select an item in the hotbar first.)';
+    else {
+      removeItem(id, 1); swingHand();
+      reply = pick(GIFT_LINES).replace('{item}', BLOCKS[id].label);
+      if (S.favor < MAX_FAVOR) { S.favor = Math.min(MAX_FAVOR, S.favor + 2); reply += ' (Approval +2)'; } else reply += ' (Your approval is already at its royal maximum!)';
+      citizenSay(c, 'Thank you, Your Majesty!!!', 'jump');
+      S.gifts++;
+    }
+  } else if (act === 'quest') {
+    const q = c.quest;
+    if (countItem(q.id) < q.n) reply = `Oh, I need ${q.n} ${BLOCKS[q.id].label}, but you only have ${countItem(q.id)}. Break some blocks to collect more!`;
+    else {
+      removeItem(q.id, q.n); q.done = true; addItem(q.reward, q.rn);
+      S.favor = Math.min(MAX_FAVOR, S.favor + 5); S.tasks++;
+      reply = `Thank you so much, Your Majesty! Please take ${q.rn} ${BLOCKS[q.reward].label} as a thank-you! (Approval +5)`;
+      citizenSay(c, 'THANK YOU, Your Majesty!', 'jump', 3);
+      saveDirty = true;
+    }
+  }
+  $('dlgText').textContent = reply;
+  renderDialogButtons();
+  lastApproval = -1;
+}
+function closeDialog() {
+  if (!dialogOpen) return;
+  dialogOpen = false; $('dialog').classList.add('hidden');
+  if (talkTarget && talkTarget.state === 'talk') { talkTarget.state = 'walk'; talkTarget.timer = 1.5; talkTarget.cooldown = 10; }
+  talkTarget = null;
+  lockPointer();
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.dlg-btn'); if (b && dialogOpen) dialogAction(b.dataset.act); });
+function approvalValue() { const total = citizens.length || 1; return Math.min(100, Math.round(40 + 40 * seenCount / total + S.favor)); }
 // Approval rating (top right)
 let lastApproval = -1;
 function updateHUDExtra() {
-  const total = citizens.length || 1, ap = Math.round(50 + 50 * seenCount / total);
+  const total = citizens.length || 1, ap = approvalValue();
   if (ap === lastApproval) return; lastApproval = ap;
   $('approvalValue').textContent = ap + '%';
   $('approvalFill').style.width = ap + '%';
-  $('approvalSub').textContent = ap >= 100 ? `Loyal subjects: ${seenCount}/${total} - Unanimous. Totally legit.` : `Loyal subjects: ${seenCount}/${total} - get closer to meet more!`;
+  $('approvalSub').textContent = ap >= 100 ? `Loyal subjects: ${seenCount}/${total} - The whole kingdom loves you!` : `Loyal subjects: ${seenCount}/${total} - Gifts & favors: +${S.favor}`;
 }
 function afterWorldGenerated(save) { spawnCitizens(save); }
 
@@ -2507,9 +2683,9 @@ function gameData() {
     walked: Math.round(S.walked), flySeconds: Math.round(S.flySeconds), minutes: Math.floor(S.playSeconds / 60),
     trees: STATS_GEN.trees, clouds: STATS_GEN.clouds, tallest: STATS_GEN.tallest, statueHeight: STATS_GEN.statueTop - GROUND,
     height: Math.max(0, Math.round(p.y - (gy + 1))), x: Math.floor(p.x), z: Math.floor(p.z),
-    citizens: citizens.length, seen: seenCount, approval: Math.round(50 + 50 * seenCount / Math.max(1, citizens.length)),
+    citizens: citizens.length, seen: seenCount, approval: approvalValue(),
     statueDist: Math.round(Math.hypot(p.x - STATUE.x, p.z - STATUE.z)), factsBlocks: counts[B.facts], factCount: FACTS.length,
-    time: timeString(), holding: hotbar[selectedSlot] ? BLOCKS[hotbar[selectedSlot]].label : 'absolutely nothing',
+    time: timeString(), holding: heldItemId() ? BLOCKS[heldItemId()].label : 'absolutely nothing',
     gold: fmt(counts[B.gold]), glass: fmt(counts[B.glass] + counts[B.tinted_glass]), lights: fmt(counts[B.torch] + counts[B.lamp]),
     water: fmt(counts[B.water]), leaves: fmt(counts[B.leaves]), totalBlocks: fmt(total), worldW: W, worldD: D,
   };
@@ -2529,11 +2705,11 @@ const canvas = renderer.domElement;
 function lockPointer() {
   try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => showPause()); } catch (e) { showPause(); }
 }
-function showPause() { if (!inventoryOpen) { $('startScreen').classList.remove('hidden'); playing = false; } }
+function showPause() { if (!inventoryOpen && !dialogOpen) { $('startScreen').classList.remove('hidden'); playing = false; } }
 $('startScreen').addEventListener('click', () => { if (worldReady) lockPointer(); });
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement === canvas) { playing = true; $('startScreen').classList.add('hidden'); }
-  else { playing = false; for (const k in keys) keys[k] = false; mouseLeft = false; if (!inventoryOpen) showPause(); }
+  else { playing = false; for (const k in keys) keys[k] = false; mouseLeft = false; showPause(); }
 });
 document.addEventListener('mousemove', e => {
   if (!playing) return;
@@ -2556,6 +2732,12 @@ document.addEventListener('keydown', e => {
     if (inventoryOpen) closeInventory(); else if (playing) openInventory();
     return;
   }
+  if (dialogOpen) { // conversation with a citizen
+    e.preventDefault();
+    if (e.code === 'Escape' || e.code === 'KeyR') closeDialog();
+    else if (e.code.startsWith('Digit')) { const b = document.querySelectorAll('.dlg-btn')[+e.code.slice(5) - 1]; if (b) dialogAction(b.dataset.act); }
+    return;
+  }
   if (e.code === 'Escape' && inventoryOpen) { inventoryOpen = false; $('inventory').classList.add('hidden'); showPause(); return; }
   if (!playing) return;
   if (['Space', 'Tab', 'ControlLeft', 'KeyW', 'KeyS', 'KeyD', 'KeyA'].includes(e.code)) e.preventDefault();
@@ -2575,9 +2757,10 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('keyup', e => { keys[e.code] = false; });
 function interact() {
+  if (lookCitizen) { openDialog(lookCitizen); return; }
   if (tryTrainInteract()) return;
   if (target && target.id === B.facts) { showFact(); swingHand(); return; }
-  toast('Nothing to interact with here. Look at a Facts Block or stand near the train.', 2.5);
+  toast('Nothing to interact with here. Look at a person, a Facts Block or stand near the train.', 2.5);
 }
 window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -2603,6 +2786,7 @@ function frame(now) {
   updateSky(dt);
   updateCitizens(dt);
   updateTarget();
+  updateLookCitizen();
   updateBreaking(dt);
   updateParticles(dt);
   updateHand(dt);
@@ -2644,7 +2828,7 @@ function startGame() {
   worldReady = true;
   const cta = $('cta'); cta.textContent = 'Click to rule'; cta.classList.remove('loading');
   // debug helpers for the browser console (e.g. __endo.player.pos)
-  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, hotbar, getMeta, changes, writeSave, openInventory, setTime: t => dayTime = t, cycleCamera, get camMode() { return camMode; }, get kingModel() { return kingModel; } };
+  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, hotbar, getMeta, changes, writeSave, openInventory, openDialog, dialogAction, closeDialog, get lookCitizen() { return lookCitizen; }, get dialogOpen() { return dialogOpen; }, setTime: t => dayTime = t, cycleCamera, get camMode() { return camMode; }, get kingModel() { return kingModel; } };
 }
 setTimeout(startGame, 50);
 requestAnimationFrame(frame);
