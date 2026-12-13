@@ -543,13 +543,515 @@ function fill(x0, y0, z0, x1, y1, z1, id, m = 0) {
 }
 const STATS_GEN = { trees: 0, tallest: 0, clouds: 0 };
 
-function generateWorld() {
-  // --- simple test terrain (replaced by the full world in step 2) ---
-  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
-    const h = GROUND + Math.max(0, Math.round(fbm(x * 0.02, z * 0.02, 3) * 6));
-    heightMap[x + z * W] = h;
-    for (let y = 0; y <= h; y++) G(x, y, z, y === h ? B.grass : y > h - 4 ? B.dirt : B.stone);
+// ---------- World layout ----------
+const XL = [64, 96, 128, 160, 192, 224];     // north-south streets (x)
+const ZL = [88, 120, 152, 184, 216, 248];    // east-west streets (z)
+const AREA = {
+  city: [56, 80, 232, 256], station: [228, 150, 300, 196], village: [548, 104, 639, 232], villa: [100, 4, 192, 54],
+};
+const STATUE = { x: 144, z: 168 };
+const SPAWN = { x: 144.5, y: 21, z: 186.5 };
+const STATION_X = 253.5, VILLAGE_X = 604;   // where the middle of the train stops
+const BALCONY = [134, 31, 159, 38, 40.9, 44]; // x0, z0, x1, z1, y0, y1
+const reserved = new Uint8Array(W * D);      // columns used by buildings (no random trees there)
+function reserve(x0, z0, x1, z1) { for (let z = Math.max(0, z0); z <= Math.min(D - 1, z1); z++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) reserved[x + z * W] = 1; }
+const rectDist = (x, z, r) => { const dx = Math.max(r[0] - x, 0, x - r[2]), dz = Math.max(r[1] - z, 0, z - r[3]); return Math.sqrt(dx * dx + dz * dz); };
+const inRect = (x, z, r) => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3];
+const riverX = z => 400 + Math.sin(z * 0.027) * 14 + Math.sin(z * 0.09 + 1) * 3;
+
+function terrainHeight(x, z) {
+  if (inRect(x, z, AREA.villa)) return 34;
+  const n = fbm(x * 0.011, z * 0.011, 7, 4);
+  let hill = Math.max(0, n) * 18;
+  hill *= 1 + 1.3 * smooth01(1 - Math.abs(x - 490) / 60);          // the forest hills
+  let flat = 1;
+  flat = Math.min(flat, smooth01(rectDist(x, z, AREA.city) / 22));
+  flat = Math.min(flat, smooth01(rectDist(x, z, AREA.station) / 14));
+  flat = Math.min(flat, smooth01(rectDist(x, z, AREA.village) / 16));
+  if (x > 220) flat = Math.min(flat, smooth01((Math.abs(z - RAILZ) - 9) / 16));
+  flat = Math.min(flat, smooth01((Math.abs(x - riverX(z)) - 7) / 22));
+  let h = GROUND + (hill + vnoise(x * 0.07, z * 0.07, 3) * 1.2) * flat;
+  const dv = rectDist(x, z, AREA.villa);                            // the villa hill
+  h = Math.max(h, GROUND + 14 * (1 - smooth01(dv / 26)));
+  return Math.max(GROUND - 1, Math.round(h));
+}
+
+// ---------- Small building blocks ----------
+function plantTree(x, y, z, rng, h = 4 + (rng() * 3 | 0)) {
+  for (let k = 0; k < h; k++) G(x, y + k, z, B.log);
+  for (let dy = h - 3; dy <= h; dy++) {
+    const r = dy >= h - 1 ? 1 : 2;
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.abs(dx) === r && Math.abs(dz) === r && (dy === h || rng() < 0.5)) continue;
+      if (!GG(x + dx, y + dy, z + dz)) G(x + dx, y + dy, z + dz, B.leaves);
+    }
   }
+  STATS_GEN.trees++;
+}
+function lampPost(x, z, y = GROUND + 1, h = 4) { fill(x, y, z, x, y + h - 1, z, B.steel); G(x, y + h, z, B.lamp); }
+const FACE_META = { N: 0, E: 1, S: 2, W: 3 };
+function door(x, y, z, face, open = false) { const m = FACE_META[face] | (open ? 4 : 0); G(x, y, z, B.door, m); G(x, y + 1, z, B.door_top, m); }
+function wheatField(x0, z0, x1, z1) {
+  const mid = (z0 + z1) >> 1;
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    fill(x, GROUND + 1, z, x, GROUND + 4, z, 0);
+    if (x === x0 || x === x1 || z === z0 || z === z1) G(x, GROUND, z, B.log);
+    else if (z === mid) G(x, GROUND, z, B.water);
+    else { G(x, GROUND, z, B.farmland); G(x, GROUND + 1, z, B.wheat); }
+  }
+  reserve(x0 - 1, z0 - 1, x1 + 1, z1 + 1);
+}
+// A small house with a gable roof. front = side with the door ('N' or 'S')
+function house(x0, z0, x1, z1, front, rng, o = {}) {
+  const mat = o.walls || pick([B.planks, B.bricks, B.wool_white, B.wool_yellow, B.marble, B.cobblestone, B.wool_blue, B.planks], rng);
+  const corner = o.corner || B.log, roofMat = o.roof || (rng() < 0.75 ? B.roof : B.planks);
+  fill(x0, GROUND, z0, x1, GROUND, z1, B.planks);
+  fill(x0 + 1, GROUND + 1, z0 + 1, x1 - 1, GROUND + 6, z1 - 1, 0);
+  const w = x1 - x0;
+  for (let y = GROUND + 1; y <= GROUND + 4; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    if (x !== x0 && x !== x1 && z !== z0 && z !== z1) continue;
+    const isCorner = (x === x0 || x === x1) && (z === z0 || z === z1);
+    const along = (z === z0 || z === z1) ? x - x0 : z - z0, len = (z === z0 || z === z1) ? w : z1 - z0;
+    const win = (y === GROUND + 2 || y === GROUND + 3) && (along === 2 || along === len - 2);
+    G(x, y, z, isCorner ? corner : win ? B.glass : mat);
+  }
+  for (let k = 0; ; k++) { // gable roof, ridge along x
+    const zl = z0 - 1 + k, zh = z1 + 1 - k, y = GROUND + 5 + k;
+    if (zl > zh) break;
+    for (let x = x0 - 1; x <= x1 + 1; x++) { G(x, y, zl, roofMat); G(x, y, zh, roofMat); }
+    for (let z = zl + 1; z <= zh - 1; z++) { G(x0, y, z, mat); G(x1, y, z, mat); for (let x = x0 + 1; x < x1; x++) G(x, y, z, 0); }
+  }
+  const dx = (x0 + x1) >> 1;
+  door(dx, GROUND + 1, front === 'N' ? z0 : z1, front);
+  G(x0 + 1, GROUND + 1, front === 'N' ? z1 - 1 : z0 + 1, B.torch);       // a torch inside
+  G(x1 - 1, GROUND + 1, front === 'N' ? z1 - 1 : z0 + 1, B.planks);      // a little table
+  G(x1 - 1, GROUND + 2, front === 'N' ? z1 - 1 : z0 + 1, B.wood_slab);
+}
+
+// ---------- City ----------
+function skyscraper(lx0, lz0, lx1, lz1, face, rng) {
+  fill(lx0, GROUND, lz0, lx1, GROUND, lz1, B.sidewalk);
+  const x0 = lx0 + 3, x1 = lx1 - 3, z0 = lz0 + 3, z1 = lz1 - 3;
+  const nf = 7 + (rng() * 3 | 0), top = GROUND + nf * 4;
+  const glassT = rng() < 0.5 ? B.tinted_glass : B.glass, frame = rng() < 0.5 ? B.marble : B.steel;
+  fill(x0, GROUND, z0, x1, GROUND, z1, B.marble);
+  for (let y = GROUND + 1; y < top; y++) {
+    const rel = (y - GROUND - 1) % 4;
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      if (x !== x0 && x !== x1 && z !== z0 && z !== z1) continue;
+      const along = (z === z0 || z === z1) ? x - x0 : z - z0;
+      const corner = (x === x0 || x === x1) && (z === z0 || z === z1);
+      G(x, y, z, corner || along % 4 === 0 || rel === 3 ? frame : glassT);
+    }
+  }
+  const mx = (x0 + x1) >> 1, mz = (z0 + z1) >> 1;
+  for (let k = 1; k < nf; k++) { fill(x0 + 1, GROUND + 4 * k, z0 + 1, x1 - 1, GROUND + 4 * k, z1 - 1, B.marble); G(mx, GROUND + 4 * k, mz, B.lamp); G(x0 + 3, GROUND + 4 * k, z0 + 3, B.lamp); G(x1 - 3, GROUND + 4 * k, z1 - 3, B.lamp); }
+  fill(x0, top, z0, x1, top, z1, frame);
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (x === x0 || x === x1 || z === z0 || z === z1) G(x, top + 1, z, (x + z) % 2 ? B.gold : B.stone_slab);
+  fill(mx, top + 1, mz, mx, top + 4, mz, B.steel); G(mx, top + 5, mz, B.lamp);
+  STATS_GEN.tallest = Math.max(STATS_GEN.tallest, top + 5 - GROUND);
+  const ent = { N: [mx, z0], S: [mx, z1], E: [x1, mz], W: [x0, mz] }[face];
+  for (let d = -1; d <= 1; d++) for (let y = GROUND + 1; y <= GROUND + 3; y++) {
+    if (face === 'N' || face === 'S') G(ent[0] + d, y, ent[1], 0); else G(ent[0], y, ent[1] + d, 0);
+  }
+}
+function apartment(x0, z0, x1, z1, face, rng) {
+  const nf = 3 + (rng() * 2 | 0), top = GROUND + nf * 4;
+  const mat = pick([B.bricks, B.marble, B.wool_orange, B.bricks, B.sand, B.wool_white], rng), trim = pick([B.marble, B.cobblestone, B.planks, B.steel], rng);
+  fill(x0, GROUND, z0, x1, GROUND, z1, B.planks);
+  for (let y = GROUND + 1; y < top; y++) {
+    const rel = (y - GROUND - 1) % 4;
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      if (x !== x0 && x !== x1 && z !== z0 && z !== z1) continue;
+      const along = (z === z0 || z === z1) ? x - x0 : z - z0;
+      const corner = (x === x0 || x === x1) && (z === z0 || z === z1);
+      G(x, y, z, corner || rel === 3 ? trim : (along % 3 !== 0 && (rel === 1 || rel === 2)) ? B.glass : mat);
+    }
+  }
+  const mx = (x0 + x1) >> 1, mz = (z0 + z1) >> 1;
+  for (let k = 1; k < nf; k++) { fill(x0 + 1, GROUND + 4 * k, z0 + 1, x1 - 1, GROUND + 4 * k, z1 - 1, B.planks); G(mx, GROUND + 4 * k, mz, B.lamp); }
+  fill(x0, top, z0, x1, top, z1, trim);
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (x === x0 || x === x1 || z === z0 || z === z1) G(x, top + 1, z, mat);
+  STATS_GEN.tallest = Math.max(STATS_GEN.tallest, top + 1 - GROUND);
+  const ent = { N: [mx, z0, 0, -1], S: [mx, z1, 0, 1], E: [x1, mz, 1, 0], W: [x0, mz, -1, 0] }[face];
+  door(ent[0], GROUND + 1, ent[1], face);
+  G(ent[0] + ent[2] + (ent[3] ? 1 : 0), GROUND + 1, ent[1] + ent[3] + (ent[2] ? 1 : 0), B.torch);
+}
+function apartmentLot(lx0, lz0, lx1, lz1, rng) {
+  if (rng() < 0.5) apartment(lx0 + 2, lz0 + 2, lx1 - 2, lz1 - 2, pick(['N', 'S', 'E', 'W'], rng), rng);
+  else { apartment(lx0 + 1, lz0 + 2, lx0 + 10, lz1 - 2, pick(['N', 'S'], rng), rng); apartment(lx0 + 13, lz0 + 2, lx1 - 1, lz1 - 2, pick(['N', 'S'], rng), rng); }
+}
+function houseLot(lx0, lz0, lx1, lz1, rng) {
+  for (let q = 0; q < 4; q++) {
+    const qx0 = lx0 + (q & 1) * 12, qz0 = lz0 + (q >> 1) * 12, front = (q >> 1) ? 'S' : 'N';
+    const w = rng() < 0.5 ? 9 : 7, hx0 = qx0 + ((11 - w) >> 1), hx1 = hx0 + w - 1;
+    const hz0 = qz0 + 2, hz1 = hz0 + 6;
+    for (let z = qz0; z <= qz0 + 10; z++) for (let x = qx0; x <= qx0 + 10; x++) {
+      const r = rng();
+      if (r < 0.04) G(x, GROUND + 1, z, pick([B.flower_red, B.flower_yellow], rng)); else if (r < 0.1) G(x, GROUND + 1, z, B.tall_grass);
+    }
+    house(hx0, hz0, hx1, hz1, front, rng);
+    const dx = (hx0 + hx1) >> 1;
+    if (front === 'N') for (let z = qz0; z < hz0; z++) { G(dx, GROUND, z, B.gravel); G(dx, GROUND + 1, z, 0); }
+    else for (let z = hz1 + 1; z <= qz0 + 10; z++) { G(dx, GROUND, z, B.gravel); G(dx, GROUND + 1, z, 0); }
+  }
+}
+function park(lx0, lz0, lx1, lz1, rng) {
+  const cx = (lx0 + lx1) >> 1, cz = (lz0 + lz1) >> 1;
+  for (let z = lz0; z <= lz1; z++) for (let x = lx0; x <= lx1; x++) {
+    if (Math.abs(x - cx) <= 1 || Math.abs(z - cz) <= 1) G(x, GROUND, z, B.gravel);
+    else { const r = rng(); if (r < 0.06) G(x, GROUND + 1, z, pick([B.flower_red, B.flower_yellow], rng)); else if (r < 0.16) G(x, GROUND + 1, z, B.tall_grass); }
+  }
+  // pond
+  for (let z = lz0 + 3; z <= lz0 + 7; z++) for (let x = lx0 + 3; x <= lx0 + 8; x++) {
+    const edge = z === lz0 + 3 || z === lz0 + 7 || x === lx0 + 3 || x === lx0 + 8;
+    G(x, GROUND + 1, z, 0); G(x, GROUND, z, edge ? B.sand : B.water); if (!edge) G(x, GROUND - 1, z, B.sand);
+  }
+  for (const [qx, qz] of [[1, -1], [-1, 1], [1, 1]]) for (let t = 0; t < 2; t++) {
+    const x = cx + qx * (4 + (rng() * 5 | 0)), z = cz + qz * (4 + (rng() * 5 | 0));
+    fill(x, GROUND + 1, z, x, GROUND + 1, z, 0); plantTree(x, GROUND + 1, z, rng, 5);
+  }
+  for (let k = 3; k <= 6; k++) { G(cx + k, GROUND + 1, cz + 2, B.wood_slab); G(cx - 2, GROUND + 1, cz - k, B.wood_slab); }
+  lampPost(cx + 2, cz - 2); lampPost(cx - 2, cz + 2);
+  G(cx, GROUND + 1, cz, B.marble); G(cx, GROUND + 2, cz, B.facts);
+}
+function statue() {
+  const y0 = GROUND + 4; // the figure stands on a marble pedestal
+  fill(140, GROUND + 1, 164, 147, GROUND + 3, 171, B.marble);
+  for (let x = 140; x <= 147; x++) for (let z = 164; z <= 171; z++) if (x === 140 || x === 147 || z === 164 || z === 171) G(x, GROUND + 3, z, B.gold);
+  fill(142, y0, 167, 143, y0 + 5, 168, B.gold);           // legs
+  fill(144, y0, 167, 145, y0 + 5, 168, B.gold);
+  fill(142, y0 + 6, 167, 145, y0 + 11, 168, B.gold);      // body
+  fill(140, y0 + 6, 167, 141, y0 + 11, 168, B.gold);      // arm hanging down
+  fill(146, y0 + 10, 167, 147, y0 + 15, 168, B.gold);     // arm raised, waving at the people
+  fill(141, y0 + 12, 165, 146, y0 + 17, 170, B.gold);     // big presidential head
+  G(142, y0 + 15, 170, B.wool_black); G(145, y0 + 15, 170, B.wool_black);   // eyes
+  fill(143, y0 + 13, 170, 144, y0 + 13, 170, B.wool_black);                 // smile
+  G(142, y0 + 13, 170, B.wool_black); G(145, y0 + 13, 170, B.wool_black);
+  for (let x = 141; x <= 146; x++) for (let z = 165; z <= 170; z++) if (x === 141 || x === 146 || z === 165 || z === 170) {
+    G(x, y0 + 18, z, B.wool_purple);                                          // crown
+    if ((x + z) % 2 === 0) G(x, y0 + 19, z, B.gold);
+  }
+  STATS_GEN.statueTop = y0 + 19;
+}
+function plaza(lx0, lz0, lx1, lz1, rng) {
+  const cx = STATUE.x, cz = STATUE.z;
+  for (let z = lz0; z <= lz1; z++) for (let x = lx0; x <= lx1; x++) {
+    const r = Math.max(Math.abs(x - cx), Math.abs(z - cz));
+    G(x, GROUND, z, r % 4 === 0 ? B.marble : B.sidewalk);
+  }
+  for (const [px, pz] of [[lx0 + 2, lz0 + 2], [lx1 - 2, lz0 + 2], [lx0 + 2, lz1 - 2], [lx1 - 2, lz1 - 2]]) {
+    fill(px - 1, GROUND, pz - 1, px + 1, GROUND, pz + 1, B.grass);
+    plantTree(px, GROUND + 1, pz, rng, 5);
+  }
+  for (let x = 139; x <= 148; x++) for (let z = 163; z <= 172; z++) if (x === 139 || x === 148 || z === 163 || z === 172) { G(x, GROUND, z, B.grass); G(x, GROUND + 1, z, (x + z) % 2 ? B.flower_red : B.flower_yellow); }
+  for (const [dx, dz] of [[-7, -7], [7, -7], [-7, 7], [7, 7]]) lampPost(cx + dx, cz + dz);
+  for (let k = -2; k <= 2; k++) { G(cx + k, GROUND + 1, lz1 - 3, B.wood_slab); G(cx + k, GROUND + 1, lz0 + 3, B.wood_slab); }
+  G(lx0 + 5, GROUND + 1, lz1 - 1, B.facts);
+  statue();
+}
+function genCity(rng) {
+  const zMin = ZL[0] - 4, zMax = ZL[5] + 4, xMin = XL[0] - 4, xMax = XL[5] + 4;
+  for (const c of XL) for (let z = zMin; z <= zMax; z++) for (let x = c - 4; x <= c + 4; x++) G(x, GROUND, z, Math.abs(x - c) <= 2 ? B.asphalt : B.sidewalk);
+  for (const c of ZL) for (let z = c - 4; z <= c + 4; z++) for (let x = xMin; x <= xMax; x++) {
+    if (Math.abs(z - c) <= 2) G(x, GROUND, z, B.asphalt); else if (GG(x, GROUND, z) !== B.asphalt) G(x, GROUND, z, B.sidewalk);
+  }
+  const nearZ = (z, r) => ZL.some(c => Math.abs(z - c) <= r), nearX = (x, r) => XL.some(c => Math.abs(x - c) <= r);
+  for (const c of XL) for (let z = zMin; z <= zMax; z++) if (!nearZ(z, 4) && z % 4 < 2) G(c, GROUND, z, B.wool_white);
+  for (const c of ZL) for (let x = xMin; x <= xMax; x++) if (!nearX(x, 4) && x % 4 < 2) G(x, GROUND, c, B.wool_white);
+  // street lamps and street trees, alternating
+  for (const c of XL) for (let z = zMin + 2; z <= zMax - 2; z += 8) {
+    if (nearZ(z, 6)) continue;
+    const k = (z >> 3) % 2;
+    for (const sx of [c - 4, c + 4]) { if (k) lampPost(sx, z); else if (sx !== 228 && sx !== 60) plantTree(sx, GROUND + 1, z, rng, 5); }
+  }
+  for (const c of ZL) for (let x = xMin + 2; x <= xMax - 2; x += 8) {
+    if (nearX(x, 6)) continue;
+    const k = (x >> 3) % 2;
+    for (const sz of [c - 4, c + 4]) { if (k) lampPost(x, sz); else if (sz !== 84 && sz !== 252) plantTree(x, GROUND + 1, sz, rng, 5); }
+  }
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
+    const lx0 = XL[i] + 5, lx1 = XL[i + 1] - 5, lz0 = ZL[j] + 5, lz1 = ZL[j + 1] - 5;
+    const d = Math.abs(i - 2) + Math.abs(j - 2);
+    if (i === 2 && j === 2) plaza(lx0, lz0, lx1, lz1, rng);
+    else if ((i === 0 && j === 4) || (i === 4 && j === 0)) park(lx0, lz0, lx1, lz1, rng);
+    else if (d === 1) skyscraper(lx0, lz0, lx1, lz1, i === 1 ? 'E' : i === 3 ? 'W' : j === 1 ? 'S' : 'N', rng);
+    else if (d === 2) apartmentLot(lx0, lz0, lx1, lz1, rng);
+    else houseLot(lx0, lz0, lx1, lz1, rng);
+  }
+  reserve(AREA.city[0], AREA.city[1], AREA.city[2], AREA.city[3]);
+}
+
+// ---------- Train station and railway ----------
+function genRailway(rng) {
+  fill(236, GROUND + 1, 160, 620, 40, 176, 0);
+  fill(239, GROUND, 167, 619, GROUND, 169, B.gravel);
+  // bridge over the river
+  let bx0 = 9999, bx1 = -1;
+  for (let x = 236; x <= 620; x++) if (heightMap[x + RAILZ * W] < GROUND) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); }
+  if (bx1 > 0) {
+    for (let x = bx0 - 2; x <= bx1 + 2; x++) {
+      fill(x, GROUND, 164, x, GROUND, 172, B.planks);
+      fill(x, GROUND, 167, x, GROUND, 169, B.gravel);
+      G(x, GROUND + 1, 164, B.stone_slab); G(x, GROUND + 1, 172, B.stone_slab);
+      if (x % 5 === 0) for (const z of [165, 171]) fill(x, 12, z, x, GROUND - 1, z, B.cobblestone);
+    }
+    lampPost(bx0 - 2, 164, GROUND + 2, 2); lampPost(bx1 + 2, 172, GROUND + 2, 2);
+    STATS_GEN.bridge = [bx0, bx1];
+  }
+  for (let x = 240; x <= 618; x++) G(x, GROUND + 1, RAILZ, B.rail, 0);
+  G(239, GROUND + 1, RAILZ, B.steel); G(619, GROUND + 1, RAILZ, B.steel);
+  reserve(228, RAILZ - 9, 639, RAILZ + 9);
+  G(377, GROUND + 1, 175, B.facts);
+}
+function genStation(rng) {
+  fill(229, GROUND + 1, 150, 300, 45, 196, 0);
+  fill(229, GROUND, 150, 300, GROUND, 196, B.grass);
+  fill(229, GROUND, 156, 239, GROUND, 192, B.sidewalk);
+  fill(239, GROUND, 167, 300, GROUND, 169, B.gravel);
+  for (let x = 240; x <= 300; x++) G(x, GROUND + 1, RAILZ, B.rail, 0);
+  G(239, GROUND + 1, RAILZ, B.steel);
+  // platforms (one block high)
+  fill(240, GROUND + 1, 162, 292, GROUND + 1, 166, B.sidewalk);
+  fill(240, GROUND + 1, 170, 292, GROUND + 1, 176, B.sidewalk);
+  fill(240, GROUND + 1, 166, 292, GROUND + 1, 166, B.wool_yellow);
+  fill(240, GROUND + 1, 170, 292, GROUND + 1, 170, B.wool_yellow);
+  fill(239, GROUND + 1, 162, 239, GROUND + 1, 166, B.stone_slab);
+  fill(239, GROUND + 1, 170, 239, GROUND + 1, 176, B.stone_slab);
+  // roof with columns, glass and lamps
+  for (let x = 242; x <= 290; x += 8) { fill(x, GROUND + 2, 162, x, GROUND + 8, 162, B.steel); fill(x, GROUND + 2, 176, x, GROUND + 8, 176, B.steel); }
+  for (let x = 236; x <= 292; x++) for (let z = 160; z <= 176; z++) G(x, GROUND + 9, z, (x % 4 === 0 || z === 160 || z === 176) ? B.steel : B.glass);
+  for (let x = 246; x <= 290; x += 8) { G(x, GROUND + 8, 164, B.lamp); G(x, GROUND + 8, 173, B.lamp); }
+  fill(236, GROUND + 10, 160, 236, GROUND + 12, 176, B.marble);
+  for (let z = 160; z <= 176; z++) G(236, GROUND + 13, z, z % 2 ? B.gold : B.stone_slab);
+  // station hall
+  const hx0 = 240, hx1 = 284, hz0 = 177, hz1 = 189, top = GROUND + 10;
+  fill(hx0, GROUND, hz0, hx1, GROUND, hz1, B.marble);
+  for (let y = GROUND + 1; y <= top; y++) for (let z = hz0; z <= hz1; z++) for (let x = hx0; x <= hx1; x++) {
+    if (x !== hx0 && x !== hx1 && z !== hz0 && z !== hz1) continue;
+    const along = (z === hz0 || z === hz1) ? x - hx0 : z - hz0;
+    const corner = (x === hx0 || x === hx1) && (z === hz0 || z === hz1);
+    G(x, y, z, corner || y === GROUND + 1 || y === top ? B.marble : (y > GROUND + 2 && y < top - 1 && along % 4 !== 0) ? B.glass : B.bricks);
+  }
+  fill(hx0, top + 1, hz0, hx1, top + 1, hz1, B.marble);
+  for (let x = hx0; x <= hx1; x++) for (let z = hz0; z <= hz1; z++) if (x === hx0 || x === hx1 || z === hz0 || z === hz1) G(x, top + 2, z, (x + z) % 2 ? B.gold : B.stone_slab);
+  for (const x0 of [250, 261, 272]) fill(x0, GROUND + 1, hz0, x0 + 2, GROUND + 3, hz0, 0);
+  fill(hx0, GROUND + 1, 181, hx0, GROUND + 4, 185, 0);
+  for (let x = 246; x <= 280; x += 8) for (const z of [180, 186]) G(x, top, z, B.lamp);
+  for (let x = 248; x <= 278; x += 6) { G(x, GROUND + 1, 186, B.wood_slab); G(x + 1, GROUND + 1, 186, B.wood_slab); }
+  fill(266, GROUND + 1, 182, 274, GROUND + 1, 182, B.planks); fill(266, GROUND + 2, 182, 274, GROUND + 3, 182, B.glass); // ticket counter
+  G(256, GROUND + 1, 183, B.facts);
+  for (const z of [158, 190]) for (const x of [231, 237]) lampPost(x, z);
+  reserve(AREA.station[0], AREA.station[1], AREA.station[2], AREA.station[3]);
+  makeSign('ENDO CENTRAL STATION', 235.94, GROUND + 11.5, 168.5, -Math.PI / 2, 15, 2.4);
+  makeSign('ENDO CENTRAL STATION', 262.5, GROUND + 6.6, hz0 - 0.06, Math.PI, 16, 2.2);
+  makeSign('<- ENDO CITY      COUNTRYSIDE ->', 262.5, GROUND + 4.4, hz0 - 0.06, Math.PI, 12, 1, { fg: '#ffffff', bg: '#1d2550' });
+}
+
+// ---------- Countryside and village ----------
+function genVillage(rng) {
+  fill(600, GROUND, 112, 601, GROUND, 224, B.gravel);
+  fill(556, GROUND, 150, 636, GROUND, 151, B.gravel);
+  fill(556, GROUND, 190, 636, GROUND, 191, B.gravel);
+  fill(556, GROUND + 1, 112, 636, GROUND + 12, 224, 0);
+  const farm = { walls: B.planks, corner: B.log, roof: B.roof };
+  house(564, 136, 572, 142, 'S', rng, farm); fill(568, GROUND, 143, 568, GROUND, 149, B.gravel);
+  house(612, 136, 620, 142, 'S', rng, farm); fill(616, GROUND, 143, 616, GROUND, 149, B.gravel);
+  house(564, 198, 572, 204, 'N', rng, farm); fill(568, GROUND, 192, 568, GROUND, 197, B.gravel);
+  house(612, 198, 620, 204, 'N', rng, { walls: B.bricks, corner: B.log, roof: B.roof }); fill(616, GROUND, 192, 616, GROUND, 197, B.gravel);
+  wheatField(560, 114, 596, 132); wheatField(604, 114, 632, 132); wheatField(560, 208, 596, 222); wheatField(604, 208, 632, 222);
+  // barn
+  const bx0 = 618, bx1 = 632, bz0 = 176, bz1 = 186;
+  fill(bx0, GROUND, bz0, bx1, GROUND, bz1, B.planks);
+  for (let y = GROUND + 1; y <= GROUND + 5; y++) for (let z = bz0; z <= bz1; z++) for (let x = bx0; x <= bx1; x++) {
+    if (x !== bx0 && x !== bx1 && z !== bz0 && z !== bz1) continue;
+    G(x, y, z, ((x === bx0 || x === bx1) && (z === bz0 || z === bz1)) ? B.log : (y === GROUND + 3 ? B.wool_white : B.wool_red));
+  }
+  for (let k = 0; ; k++) {
+    const zl = bz0 - 1 + k, zh = bz1 + 1 - k, y = GROUND + 6 + k; if (zl > zh) break;
+    for (let x = bx0 - 1; x <= bx1 + 1; x++) { G(x, y, zl, B.planks); G(x, y, zh, B.planks); }
+    for (let z = zl + 1; z < zh; z++) { G(bx0, y, z, B.wool_red); G(bx1, y, z, B.wool_red); }
+  }
+  fill(bx0, GROUND + 1, 179, bx0, GROUND + 4, 183, 0);
+  for (let i = 0; i < 9; i++) G(bx0 + 2 + (rng() * 11 | 0), GROUND + 1, bz0 + 1 + (rng() * 9 | 0), B.hay);
+  G(bx0 + 1, GROUND + 1, bz1 - 1, B.torch);
+  for (const [x, z] of [[598, 140], [597, 141], [598, 141], [606, 196], [606, 197], [585, 155]]) G(x, GROUND + 1, z, B.hay);
+  G(598, GROUND + 2, 141, B.hay);
+  // well
+  for (let x = 579; x <= 581; x++) for (let z = 183; z <= 185; z++) { G(x, GROUND + 1, z, B.cobblestone); G(x, GROUND + 4, z, B.wood_slab); }
+  G(580, GROUND + 1, 184, B.water); G(580, GROUND, 184, B.water); G(580, GROUND - 1, 184, B.water);
+  for (const [x, z] of [[579, 183], [581, 183], [579, 185], [581, 185]]) fill(x, GROUND + 2, z, x, GROUND + 3, z, B.log);
+  G(583, GROUND + 1, 184, B.facts);
+  // torches on log posts along the paths
+  for (let z = 116; z <= 222; z += 12) if (Math.abs(z - RAILZ) > 6) { G(599, GROUND + 1, z, B.log); G(599, GROUND + 2, z, B.log); G(599, GROUND + 3, z, B.torch); }
+  // village station
+  fill(590, GROUND + 1, 170, 616, GROUND + 1, 174, B.planks);
+  fill(589, GROUND + 1, 170, 589, GROUND + 1, 174, B.wood_slab);
+  for (const x of [590, 603, 616]) fill(x, GROUND + 2, 174, x, GROUND + 5, 174, B.log);
+  fill(590, GROUND + 6, 170, 616, GROUND + 6, 174, B.wood_slab);
+  fill(590, GROUND + 7, 171, 590, GROUND + 8, 174, B.planks);
+  G(596, GROUND + 5, 173, B.lamp); G(610, GROUND + 5, 173, B.lamp);
+  makeSign('ENDO VILLAGE', 589.94, GROUND + 8, 172.5, -Math.PI / 2, 4, 2);
+  makeSign('ENDO VILLAGE', 603.5, GROUND + 4.9, 169.94, Math.PI, 8, 1.2);
+  reserve(AREA.village[0], AREA.village[1], AREA.village[2], AREA.village[3]);
+}
+function genCountryside(rng) {
+  wheatField(300, 144, 340, 158); wheatField(300, 178, 340, 192); wheatField(346, 180, 368, 194);
+  house(348, 198, 356, 204, 'N', rng, { walls: B.planks, corner: B.log, roof: B.roof }); reserve(345, 196, 360, 207);
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    if (reserved[x + z * W]) continue;
+    const h = heightMap[x + z * W];
+    if (GG(x, h, z) !== B.grass || GG(x, h + 1, z)) continue;
+    const forest = x > 425 && x < 560;
+    const dens = forest ? 0.04 : (x > 236 || z < 74 || x < 52 || z > 258) ? 0.005 : 0;
+    const r = rng();
+    if (r < dens && x > 3 && z > 3 && x < W - 4 && z < D - 4 && !GG(x, h + 1, z + 2) && !GG(x + 2, h + 1, z)) plantTree(x, h + 1, z, rng);
+    else if (r < 0.09) G(x, h + 1, z, B.tall_grass);
+    else if (r < 0.1) G(x, h + 1, z, rng() < 0.5 ? B.flower_red : B.flower_yellow);
+  }
+  // a Facts Block on top of the highest forest hill
+  let best = [480, 120, 0];
+  for (let z = 90; z < 150; z++) for (let x = 440; x < 540; x++) { const h = heightMap[x + z * W]; if (h > best[2] && !reserved[x + z * W]) best = [x, z, h]; }
+  fill(best[0] - 1, best[2] + 1, best[1] - 1, best[0] + 1, best[2] + 6, best[1] + 1, 0);
+  G(best[0], best[2] + 1, best[1], B.facts); G(best[0] + 1, best[2] + 1, best[1], B.torch);
+}
+
+// ---------- The Presidential Villa ----------
+function genVilla(rng) {
+  const Y = 35; // floor level of the villa
+  // outer wall with golden caps
+  for (let x = 102; x <= 190; x++) for (let z = 6; z <= 52; z++) {
+    if (x !== 102 && x !== 190 && z !== 6 && z !== 52) continue;
+    fill(x, Y, z, x, Y + 2, z, B.marble); G(x, Y + 3, z, (x + z) % 3 === 0 ? B.gold : B.stone_slab);
+  }
+  // gate with golden arch
+  fill(143, Y, 52, 145, Y + 3, 52, 0);
+  fill(141, Y, 51, 142, Y + 6, 53, B.marble); fill(146, Y, 51, 147, Y + 6, 53, B.marble);
+  fill(141, Y + 7, 51, 142, Y + 7, 53, B.gold); fill(146, Y + 7, 51, 147, Y + 7, 53, B.gold);
+  G(141, Y + 8, 52, B.lamp); G(147, Y + 8, 52, B.lamp);
+  fill(141, Y + 4, 52, 147, Y + 5, 52, B.gold);
+  door(143, Y, 52, 'S', true); door(145, Y, 52, 'S', true);
+  makeSign('PRESIDENTIAL VILLA', 144.5, Y + 5, 53.04, 0, 6.6, 1.5);
+  // garden paths, crowd square and fountain
+  fill(145, Y - 1, 31, 147, Y - 1, 51, B.marble);
+  fill(134, Y - 1, 38, 158, Y - 1, 40, B.marble);
+  for (let x = 141; x <= 151; x++) for (let z = 40; z <= 50; z++) G(x, Y - 1, z, B.sidewalk);
+  for (let x = 143; x <= 149; x++) for (let z = 42; z <= 48; z++) {
+    if (x === 143 || x === 149 || z === 42 || z === 48) G(x, Y, z, B.marble);
+    else { G(x, Y - 1, z, B.marble); G(x, Y, z, B.water); }
+  }
+  fill(146, Y, 45, 146, Y + 2, 45, B.marble); G(146, Y + 3, 45, B.gold); G(146, Y + 4, 45, B.water);
+  // flower beds, hedges, trees and lamps
+  for (const [xa, xb] of [[104, 132], [160, 188]]) {
+    for (let x = xa; x <= xb; x++) {
+      for (let z = 42; z <= 49; z++) { const r = rng(); if (r < 0.35) G(x, Y, z, pick([B.flower_red, B.flower_yellow], rng)); else if (r < 0.45) G(x, Y, z, B.tall_grass); }
+      if (x % 7) { G(x, Y, 41, B.leaves); G(x, Y, 50, B.leaves); }
+    }
+  }
+  for (let t = 0; t < 10; t++) { const x = t % 2 ? 106 + (rng() * 10 | 0) : 176 + (rng() * 10 | 0), z = 12 + (rng() * 22 | 0); plantTree(x, Y, z, rng, 5); }
+  for (const [x, z] of [[138, 44], [154, 44], [140, 50], [152, 50]]) lampPost(x, z, Y, 3);
+  // main building
+  const bx0 = 120, bx1 = 172, bz0 = 10, bz1 = 30;
+  fill(bx0, Y - 1, bz0, bx1, Y - 1, bz1, B.marble);
+  fill(bx0 + 1, Y, bz0 + 1, bx1 - 1, Y + 14, bz1 - 1, 0);
+  for (let y = Y; y <= Y + 14; y++) {
+    const rel = (y - Y) % 5;
+    for (let z = bz0; z <= bz1; z++) for (let x = bx0; x <= bx1; x++) {
+      if (x !== bx0 && x !== bx1 && z !== bz0 && z !== bz1) continue;
+      const along = (z === bz0 || z === bz1) ? x - bx0 : z - bz0;
+      const corner = (x === bx0 || x === bx1) && (z === bz0 || z === bz1);
+      G(x, y, z, corner ? B.marble : (rel === 0 && y > Y) ? B.gold : ((rel === 2 || rel === 3) && (along % 4 === 1 || along % 4 === 2)) ? B.glass : B.marble);
+    }
+  }
+  for (const fy of [Y + 5, Y + 10]) {
+    fill(bx0 + 1, fy, bz0 + 1, bx1 - 1, fy, bz1 - 1, B.marble);
+    for (let x = bx0 + 6; x < bx1; x += 10) for (const z of [15, 25]) G(x, fy, z, B.lamp);
+  }
+  for (let x = bx0 + 6; x < bx1; x += 10) for (const z of [15, 25]) G(x, Y + 15, z, B.lamp);
+  fill(bx0, Y + 15, bz0, bx1, Y + 15, bz1, B.marble);
+  for (let x = bx0; x <= bx1; x++) for (let z = bz0; z <= bz1; z++) if (x === bx0 || x === bx1 || z === bz0 || z === bz1) G(x, Y + 15, z, B.gold);
+  for (let k = 0; ; k++) { // pyramid roof
+    const x0 = bx0 + 1 + k, x1 = bx1 - 1 - k, z0 = bz0 + 1 + k, z1 = bz1 - 1 - k, y = Y + 16 + k;
+    if (z0 > z1) break;
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (x === x0 || x === x1 || z === z0 || z === z1) G(x, y, z, B.roof);
+  }
+  fill(146, Y + 26, 20, 146, Y + 27, 20, B.gold);
+  STATS_GEN.villaTop = Y + 27;
+  // throne room
+  fill(145, Y - 1, bz0 + 1, 147, Y - 1, bz1, B.wool_red);
+  G(146, Y, 12, B.gold); fill(146, Y, 11, 146, Y + 3, 11, B.gold); G(145, Y, 12, B.wool_purple); G(147, Y, 12, B.wool_purple);
+  G(140, Y, 14, B.facts);
+  // entrance with golden frame
+  fill(145, Y, bz1, 147, Y + 3, bz1, 0);
+  fill(144, Y, bz1, 144, Y + 4, bz1, B.gold); fill(148, Y, bz1, 148, Y + 4, bz1, B.gold); fill(144, Y + 4, bz1, 148, Y + 4, bz1, B.gold);
+  // the balcony overlooking the city
+  fill(134, Y + 5, 31, 158, Y + 5, 37, B.marble);
+  for (let x = 134; x <= 158; x++) G(x, Y + 6, 37, (x - 134) % 4 === 0 ? B.gold : B.glass);
+  for (let z = 31; z <= 37; z++) { G(134, Y + 6, z, z % 3 === 1 ? B.gold : B.glass); if (z < 33 || z > 36) G(158, Y + 6, z, B.gold); }
+  for (const px of [134, 140, 152, 158]) fill(px, Y, 37, px, Y + 4, 37, B.marble);
+  fill(142, Y + 6, bz1, 150, Y + 8, bz1, 0);
+  G(134, Y + 7, 37, B.lamp); G(158, Y + 7, 37, B.lamp);
+  // stairs from the balcony down into the garden
+  for (let i = 0; i <= 10; i++) {
+    const x = 159 + i, top = Y + 6 - 0.5 * (i + 1), fy = Math.floor(top);
+    for (let z = 33; z <= 36; z++) { if (fy - 1 >= Y) fill(x, Y, z, x, fy - 1, z, B.marble); if (top % 1) G(x, fy, z, B.stone_slab); }
+  }
+  // towers on the four corners
+  for (const [tx, tz] of [[bx0, bz0], [bx1, bz0], [bx0, bz1], [bx1, bz1]]) {
+    fill(tx - 2, Y - 1, tz - 2, tx + 2, Y - 1, tz + 2, B.marble);
+    fill(tx - 1, Y, tz - 1, tx + 1, Y + 20, tz + 1, 0);
+    for (let y = Y; y <= Y + 20; y++) {
+      const rel = (y - Y) % 5;
+      for (let z = tz - 2; z <= tz + 2; z++) for (let x = tx - 2; x <= tx + 2; x++) {
+        if (x !== tx - 2 && x !== tx + 2 && z !== tz - 2 && z !== tz + 2) continue;
+        const along = (z === tz - 2 || z === tz + 2) ? x - tx + 2 : z - tz + 2;
+        G(x, y, z, (rel === 0 && y > Y) ? B.gold : (rel === 2 && along === 2) ? B.glass : B.marble);
+      }
+    }
+    fill(tx - 2, Y + 21, tz - 2, tx + 2, Y + 21, tz + 2, B.marble);
+    for (let z = tz - 2; z <= tz + 2; z++) for (let x = tx - 2; x <= tx + 2; x++) if ((x === tx - 2 || x === tx + 2 || z === tz - 2 || z === tz + 2) && (x + z) % 2 === 0) G(x, Y + 22, z, B.gold);
+    G(tx, Y + 22, tz, B.lamp);
+  }
+  // grand staircase from the gate down to the city
+  for (let i = 0; i <= 27; i++) {
+    const z = 53 + i, top = Y - 0.5 * (i + 1), fy = Math.floor(top), half = top % 1 !== 0;
+    for (let x = 143; x <= 145; x++) {
+      fill(x, fy + (half ? 1 : 0), z, x, 56, z, 0);
+      fill(x, GROUND - 3, z, x, fy - 1, z, B.marble);
+      if (half) G(x, fy, z, B.stone_slab);
+    }
+    for (const x of [142, 146]) {
+      const ground = heightMap[x + z * W];
+      if (ground < fy) fill(x, ground, z, x, fy - 1, z, B.marble);
+      if (i % 7 === 3) { fill(x, fy, z, x, fy + 2, z, B.steel); G(x, fy + 3, z, B.lamp); fill(x, fy + 4, z, x, fy + 8, z, 0); }
+    }
+  }
+  reserve(100, 4, 192, 54); reserve(140, 53, 148, 84);
+}
+
+function generateWorld() {
+  const rng = mulberry32(2024);
+  // terrain, river and hills
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    const rdx = Math.abs(x - riverX(z));
+    if (rdx < 6.5) {
+      const bed = rdx < 3 ? 15 : rdx < 5 ? 16 : 17;
+      for (let y = 0; y <= bed; y++) G(x, y, z, y === bed ? (rdx < 3 ? B.gravel : B.sand) : y > bed - 3 ? B.sand : B.stone);
+      for (let y = bed + 1; y <= GROUND - 1; y++) G(x, y, z, B.water);
+      heightMap[x + z * W] = bed;
+      reserve(x, z, x, z);
+    } else {
+      const h = terrainHeight(x, z), top = (rdx < 9 && h <= GROUND + 1) ? B.sand : B.grass;
+      for (let y = 0; y <= h; y++) G(x, y, z, y === h ? top : y > h - 4 ? B.dirt : B.stone);
+      heightMap[x + z * W] = h;
+    }
+  }
+  genCity(rng);
+  genRailway(rng);
+  genStation(rng);
+  genVillage(rng);
+  genVilla(rng);
+  genCountryside(rng);
 }
 
 /* =====================================================================
@@ -829,6 +1331,29 @@ function updateSky(dt) {
   if (clouds) { clouds.position.x += dt * 1.5; if (clouds.position.x > W / 2 - CLOUD_N * CLOUD_CELL / 2 + 200) clouds.position.x -= 400; }
 }
 
+
+// Text signs (painted on a canvas, pixel font look)
+function makeSign(text, x, y, z, rotY, w, h, o = {}) {
+  const ppb = 24, cw = Math.round(w * ppb), ch = Math.round(h * ppb);
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+  const g = c.getContext('2d');
+  g.fillStyle = o.bg || '#3b1a6b'; g.fillRect(0, 0, cw, ch);
+  g.fillStyle = o.border || '#ffd447'; g.fillRect(0, 0, cw, 3); g.fillRect(0, ch - 3, cw, 3); g.fillRect(0, 0, 3, ch); g.fillRect(cw - 3, 0, 3, ch);
+  let fs = Math.floor(ch * 0.6);
+  g.font = `bold ${fs}px "Courier New", monospace`;
+  while (g.measureText(text).width > cw * 0.92 && fs > 6) { fs--; g.font = `bold ${fs}px "Courier New", monospace`; }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#000'; g.fillText(text, cw / 2 + 2, ch / 2 + 3);
+  g.fillStyle = o.fg || '#ffd447'; g.fillText(text, cw / 2, ch / 2 + 1);
+  const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter;
+  const mat = new THREE.MeshBasicMaterial({ map: tex });
+  if (!o.noDayLit) dayLitMaterials.push(mat);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(x, y, z); m.rotation.y = rotY;
+  (o.parent || scene).add(m);
+  return m;
+}
+
 /* ---------- Chunk management ---------- */
 const chunks = [];
 for (let cz = 0; cz < CZN; cz++) for (let cx = 0; cx < CXN; cx++) chunks.push({ cx, cz, mesh: null, wmesh: null, built: false, dirty: true });
@@ -877,7 +1402,7 @@ function rebuildDirtyNow() { for (const c of chunks) if (c.built && c.dirty) bui
    9. PLAYER – movement, physics and collision
    ===================================================================== */
 const S = { broken: 0, placed: 0, jumps: 0, walked: 0, flySeconds: 0, sneaks: 0, trainRides: 0, factsRead: 0, playSeconds: 0, days: 0 };
-const player = { pos: new THREE.Vector3(144.5, 30, 176.5), vel: new THREE.Vector3(), yaw: 0, pitch: 0, onGround: false, flying: false, inWater: false, sneaking: false, riding: false };
+const player = { pos: new THREE.Vector3(SPAWN.x, SPAWN.y, SPAWN.z), vel: new THREE.Vector3(), yaw: 0, pitch: 0, onGround: false, flying: false, inWater: false, sneaking: false, riding: false };
 const PW = 0.3, PH = 1.8;
 const keys = {};
 let playing = false, inventoryOpen = false, worldReady = false;
@@ -957,7 +1482,7 @@ function updatePlayer(dt) {
   }
   if (player.onGround && !player.flying) S.walked += Math.hypot(p.x - ox, p.z - oz);
   p.x = clamp(p.x, 0.5, W - 0.5); p.z = clamp(p.z, 0.5, D - 0.5);
-  if (p.y < -20) { p.set(144.5, 40, 176.5); v.set(0, 0, 0); toast('Oops! You fell out of the world. Welcome back, Mr. President.'); }
+  if (p.y < -20) { p.set(SPAWN.x, SPAWN.y + 1, SPAWN.z); v.set(0, 0, 0); toast('Oops! You fell out of the world. Welcome back, Mr. President.'); }
 }
 function updateCamera(dt) {
   const eye = player.riding ? 1.25 : (player.sneaking ? 1.45 : 1.62);
@@ -1161,7 +1686,7 @@ function buildHeldMesh(id) {
   const shape = SHAPE[id];
   if (shape === SH.cube || shape === SH.slab || shape === SH.water) {
     const h = shape === SH.slab ? 0.5 : 1;
-    const g = new THREE.BoxGeometry(0.24, 0.24 * h, 0.24);
+    const g = new THREE.BoxGeometry(0.2, 0.2 * h, 0.2);
     const uv = g.attributes.uv, col = [];
     for (let f = 0; f < 6; f++) {
       const t = FACE_TILE[id * 6 + f], vMax = (f === 2 || f === 3) ? 1 : h;
@@ -1170,7 +1695,7 @@ function buildHeldMesh(id) {
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     heldMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: atlasTex, vertexColors: true, alphaTest: 0.5, transparent: id === B.water, opacity: id === B.water ? 0.75 : 1 }));
-    heldMesh.position.set(0.44, -0.36, -0.72);
+    heldMesh.position.set(0.48, -0.38, -0.8);
     heldMesh.rotation.set(0.15, 0.75, 0);
   } else {
     const t = FACE_TILE[id * 6], c = document.createElement('canvas'); c.width = c.height = 16;
