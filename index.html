@@ -142,8 +142,9 @@
     <span><b>Right click</b></span><span>Place block / open door</span>
     <span><b>Middle click</b></span><span>Pick block</span>
     <span><b>1-9 / Wheel</b></span><span>Select hotbar slot</span>
-    <span><b>E</b></span><span>Inventory</span>
-    <span><b>R</b></span><span>Talk to people / interact (train, Facts Block)</span>
+    <span><b>E</b></span><span>Inventory (starts empty - collect blocks!)</span>
+    <span><b>R</b></span><span>Talk / throne / train / helicopter / Facts Block</span>
+    <span><b>Helicopter</b></span><span>W/S fly, A/D turn, Space up, Shift down</span>
     <span><b>V</b></span><span>Camera: first / behind / front</span>
     <span><b>N</b></span><span>Skip time (+6 hours)</span>
   </div>
@@ -1271,6 +1272,27 @@ function barracks(x0, z0, x1, z1) {
   for (let x = x0 + 2; x < x1 - 1; x += 3) { G(x, GROUND + 1, z0 + 1, B.wool_brown); G(x, GROUND + 1, z0 + 2, B.wool_brown); }  // bunk beds
   G(x0 + 2, GROUND + 4, (z0 + z1) >> 1, B.lamp); G(x1 - 2, GROUND + 4, (z0 + z1) >> 1, B.lamp);
 }
+// ---------- Peace signs all over the kingdom ----------
+const PEACE = 'KINGDOM OF ENDO - PEACEFUL SINCE DAY 1';
+function peaceSign(text, x, z, alongX, w = 7) { // a two-sided sign board on two wooden posts
+  const y0 = heightMap[x + z * W] + 1, half = Math.floor(w / 2);
+  const ends = alongX ? [[x - half, z], [x + half, z]] : [[x, z - half], [x, z + half]];
+  for (const [ex, ez] of ends) { fill(ex, y0, ez, ex, y0 + 3, ez, 0); fill(ex, y0, ez, ex, y0 + 2, ez, B.log); }
+  const rot = alongX ? 0 : Math.PI / 2, cx = x + 0.5, cz = z + 0.5;
+  makeSign(text, cx + (alongX ? 0 : 0.03), y0 + 2.3, cz + (alongX ? 0.03 : 0), rot, w - 1.1, 1.1, { bg: '#1f5a2a', border: '#ffd447', fg: '#ffffff' });
+  makeSign(text, cx - (alongX ? 0 : 0.03), y0 + 2.3, cz - (alongX ? 0.03 : 0), rot + Math.PI, w - 1.1, 1.1, { bg: '#1f5a2a', border: '#ffd447', fg: '#ffffff' });
+}
+function genPeaceSigns() {
+  const opt = { bg: '#1f5a2a', border: '#ffd447', fg: '#ffffff' };
+  makeSign(PEACE, 144.5, GROUND + 7.6, 176.53, 0, 11, 1.2, opt);                 // between the flags on the city square
+  makeSign(PEACE, 144.5, GROUND + 7.6, 176.47, Math.PI, 11, 1.2, opt);
+  peaceSign(PEACE, 233, 174, false, 9);                                         // station square
+  makeSign('NO WEAPONS HERE - ONLY PARADES', 275.5, GROUND + 4.2, 121.45, Math.PI, 9, 1.2, opt); // inside the army gate
+  peaceSign(PEACE, 562, 150, false, 9);                                         // village entrance
+  makeSign('ROYAL PEACE GARDEN', 144.5, 40, 50.95, Math.PI, 6.6, 1.3, opt);     // inside the residence gate
+  peaceSign('SKIES OF PEACE - ROYAL AIRFIELD', 330, 142, true, 9);              // next to the runway
+  peaceSign('PEACE BRIDGE - NO ENEMIES SINCE DAY 1', 377, 158, false, 9);       // near the river bridge
+}
 function genArmy(rng) {
   const [ax0, az0, ax1, az1] = AREA.army;
   fill(ax0, GROUND + 1, az0, ax1, GROUND + 12, az1, 0);
@@ -1361,6 +1383,7 @@ function generateWorld() {
   genVillage(rng);
   genVilla(rng);
   genArmy(rng);
+  genPeaceSigns();
   genCountryside(rng);
 }
 
@@ -3481,6 +3504,11 @@ const FACTS = [
   g => `The river is crossed by exactly 1 bridge. Engineers suggest naming it "Endo Bridge". Shocking.`,
   g => `There are ${g.water} water blocks in this world. None of them are drinkable. Probably.`,
   g => `${g.leaves} leaf blocks are hanging around in this world. Literally.`,
+  g => `The Kingdom of Endo has been peaceful for ${g.days + 1} days in a row. Enemies found so far: 0.`,
+  g => `The Royal Endo Guard owns 0 weapons, 8 shiny helmets and 1 very loud trumpet.`,
+  g => `The guards have changed ${g.guardChanges} times. None of them laughed. Not even once.`,
+  g => `The Royal Jets flew over the city ${g.flyovers} times. The pigeons are impressed.`,
+  g => `You sat on the throne ${g.throne} times. The throne is honoured.`,
 ];
 function gameData() {
   const p = player.pos;
@@ -3496,6 +3524,7 @@ function gameData() {
     citizens: citizens.length, seen: seenCount, approval: approvalValue(),
     statueDist: Math.round(Math.hypot(p.x - STATUE.x, p.z - STATUE.z)), factsBlocks: counts[B.facts], factCount: FACTS.length,
     time: timeString(), holding: heldItemId() ? BLOCKS[heldItemId()].label : 'absolutely nothing',
+    guardChanges: S.guardChanges || 0, flyovers: S.flyovers || 0, throne: S.throne || 0,
     gold: fmt(counts[B.gold]), glass: fmt(counts[B.glass] + counts[B.tinted_glass]), lights: fmt(counts[B.torch] + counts[B.lamp]),
     water: fmt(counts[B.water]), leaves: fmt(counts[B.leaves]), totalBlocks: fmt(total), worldW: W, worldD: D,
   };
