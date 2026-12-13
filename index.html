@@ -1246,6 +1246,10 @@ function genVilla(rng) {
     }
   }
   furnishResidence();
+  for (const x of [142, 150]) { // red sentry boxes for the royal guards at the entrance
+    fill(x - 1, Y, 31, x + 1, Y + 2, 31, B.wool_red); fill(x - 1, Y, 32, x - 1, Y + 2, 32, B.wool_red); fill(x + 1, Y, 32, x + 1, Y + 2, 32, B.wool_red);
+    fill(x - 1, Y + 3, 31, x + 1, Y + 3, 33, B.wool_black); G(x, Y + 4, 32, B.gold);
+  }
   flagPole(131, Y, 45); flagPole(161, Y, 45);
   FLAG_POLES.push([146.5, 62.9, 20.5, 1.3]);                                                  // on the golden spire
   reserve(100, 4, 192, 54); reserve(140, 53, 148, 84);
@@ -2154,6 +2158,7 @@ function makeSkin(o) {
   // --- leg (u=0, v=16, 4x12x4) ---
   rect(0, 20, 16, 12, o.pants); rect(4, 16, 4, 4, o.pants); rect(8, 16, 4, 4, o.shoes);
   rect(0, 29, 16, 3, o.shoes);
+  if (o.shorts) rect(0, 24, 16, 5, o.skin, 4);
   if (o.camo) for (let y = 16; y < 32; y++) for (let x = 0; x < 56; x++) if (!(x < 16 && y >= 29) && hash2(x >> 1, y >> 1, o.seed) < 0.45) px(x, y, o.camo[(hash2(x >> 1, y >> 1, 7) * 4) | 0], 4);
   if (o.patch) for (const ax of [41, 49]) { rect(ax, 21, 3, 2, 0x1f5a2a, 0); px(ax + 1, 21, 0xffd447, 0); px(ax, 22, 0xf4f4f4, 0); px(ax + 2, 22, 0xf4f4f4, 0); } // flag on the sleeves
   return c;
@@ -2608,7 +2613,8 @@ const LINES = {
   citizen: ['All hail King Endo!', 'Our beloved king!', 'Can I get an autograph?', 'Best king ever, no cap', 'I named my cat after you!', 'Is it really YOU?!', 'Long may you reign!', 'My kids will never believe this!', 'You look even blockier in person!', 'Long live King Endo!', 'I baked a crown-shaped cake for you!', 'Thank you for the nice streets!', 'Selfie, Your Majesty?', 'We love you, Endo!'],
   farmer: ['Please bless my wheat, Your Majesty!', 'All hail King Endo!', 'The crops grow better when you visit!', 'Our beloved king, in OUR village!', 'Best king ever, no cap', 'Fresh bread for you, sir?'],
   staff: ['Your train is ready, Your Majesty!', 'No ticket needed for you, sir!', 'All hail King Endo!', 'The Endo Express is always on time for you!', 'Mind the gap, Your Majesty!'],
-  guard: ['The Royal Residence is secure, Your Majesty!', 'All hail King Endo!', 'Nobody gets past us, sir!', 'Salute! Our beloved king!'],
+  guard: ['God save the King!'],   // royal guards never say anything else
+  tourist: ['The King! THE KING! Quick, a photo!', 'Wow, hello Your Majesty!', 'Best holiday ever!', 'Can I take a selfie with you?'],
   soldier: ['God save the King!', 'Royal Endo Guard, at your service!', 'Peace and order, Your Majesty!', 'We only march, we never fight!', 'Salute, Your Majesty!'],
   servant: ['Welcome home, Your Majesty.', 'Shall I bring some tea, Your Majesty?', 'The royal bed is made, Your Majesty.', 'Dinner is served at seven, Your Majesty.', 'Everything is polished, Your Majesty.'],
   fan: ['All hail King Endo!', 'Our beloved king!', 'Can I get an autograph?', 'Best king ever, no cap', 'Your garden is beautiful, sir!', 'We waited all day to see you!'],
@@ -2638,6 +2644,11 @@ function skinFor(kind, r) {
   if (kind === 'soldier') { // green-brown pixel camouflage with the flag on the sleeve
     o.shirt = 0x4a5a32; o.pants = 0x4a5a32; o.shoes = 0x2a2018; o.sleeve = 11; o.patch = true; o.hairStyle = 'short';
     o.camo = [0x6b5a3a, 0x2f3a22, 0x7a7a4a, 0x3d4a2a];
+  }
+  if (kind === 'tourist') { // colorful holiday shirt and shorts
+    o.shirt = pick([0x22a3a3, 0xf08a24, 0xe86aa0, 0xf2d43a, 0x3456c8], r); o.sleeve = 4; o.shorts = true; o.pants = pick([0xd8c49a, 0x6a8ab8, 0x8a7a5a], r);
+    const fl = pick([0xffffff, 0xc8323c, 0x2f9a52], r);
+    o.detail = (px, rect) => { for (let y = 20; y < 32; y++) for (let x = 16; x < 40; x++) if ((x * 7 + y * 3) % 11 === 0) px(x, y, fl, 0); };
   }
   if (kind === 'servant') { // black tailcoat, white shirt and a golden bow tie
     o.shirt = 0x1a1a22; o.pants = 0x1a1a22; o.shoes = 0x111111; o.sleeve = 11; o.cuff = 0xf4f4f4;
@@ -2669,9 +2680,17 @@ function buildFigure(skin, kind) {
   if (kind === 'staff') { hat(8.6, 2.2, 8.6, 9, 0, 0x1d3a6e); hat(8.6, 0.6, 3, 8.2, 5, 0x111111); hat(8.8, 0.6, 8.8, 8.4, 0, 0xc8323c); }
   if (kind === 'guard') { hat(8.8, 9, 8.8, 12.5, 0, 0x141414); hat(1, 4, 1, 10, 4.6, 0xffd447); }
   if (kind === 'soldier') { hat(9, 2.6, 9, 9, 0, 0x4a5a32); hat(9.6, 0.6, 9.6, 7.9, 0, 0x3a4a28); }
+  let camera = null;
+  if (kind === 'tourist') { // sun hat and a photo camera in the right hand
+    hat(11, 0.8, 11, 8.4, 0, 0xf0e0b0); hat(8.4, 2.2, 8.4, 9.6, 0, 0xe8d8a0); hat(8.6, 0.6, 8.6, 8.9, 0, 0xc8323c);
+    camera = new THREE.Mesh(new THREE.BoxGeometry(3 * PXS, 2.2 * PXS, 2 * PXS), new THREE.MeshLambertMaterial({ color: 0x1a1a1a }));
+    camera.position.set(0, -10.5 * PXS, 2.2 * PXS); armR.add(camera);
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(1.2 * PXS, 1.2 * PXS, 1 * PXS), new THREE.MeshLambertMaterial({ color: 0x6a8ab8 }));
+    lens.position.set(0, -10.5 * PXS, 3.5 * PXS); armR.add(lens);
+  }
   root.add(legL, legR, upper);
   scene.add(root);
-  return { root, legL, legR, armL, armR, head, upper };
+  return { root, legL, legR, armL, armR, head, upper, camera };
 }
 
 // can a citizen stand with its feet in this cell?
@@ -2684,11 +2703,11 @@ const CITIZEN_GROUPS = [
   { kind: 'staff', n: 4, rect: [241, 171, 289, 175], y: GROUND + 2 },
   { kind: 'farmer', n: 9, rect: [556, 112, 636, 224], y: GROUND + 1 },
   { kind: 'fan', n: 12, rect: [133, 38, 159, 51], y: 35 },
+  { kind: 'tourist', n: 7, rect: [134, 33, 158, 51], y: 35 },
   { kind: 'soldier', n: 5, rect: [244, 44, 290, 58], y: GROUND + 1 },
   { kind: 'soldier', n: 3, rect: [352, 68, 370, 122], y: GROUND + 1 },
 ];
-const GUARD_POSTS = [[140.5, 50.5, 0], [148.5, 50.5, 0], [142.5, 32.5, 0], [150.5, 32.5, 0],
-  [128.5, 17.5, 0], [133.5, 17.5, 0], [128.5, 23.5, Math.PI], [133.5, 23.5, Math.PI]];  // throne room
+const GUARD_POSTS = [[128.5, 17.5, 0], [133.5, 17.5, 0], [128.5, 23.5, Math.PI], [133.5, 23.5, Math.PI]];  // throne room
 const SERVANT_ROOMS = [[127, 13, 136, 28, 35, 2], [139, 12, 150, 28, 35, 2], [155, 12, 171, 28, 35, 2], [128, 13, 137, 28, 41, 1], [155, 12, 171, 28, 41, 1], [132, 13, 137, 28, 46, 1]];
 let onBalcony = false, seenCount = 0;
 function spawnCitizens(save) {
@@ -2709,6 +2728,9 @@ function spawnCitizens(save) {
     }
   }
   for (const [x, z, yaw] of GUARD_POSTS) add('guard', x, 35, z, null, yaw);
+  ROYAL_POSTS.forEach(r => royalGuards.onDuty.push(add('guard', r.post[0], 35, r.post[1], null, 0)));
+  GUARD_RESERVE.forEach(p => royalGuards.reserve.push(add('guard', p[0], 35, p[1], null, 0)));
+  for (const c of citizens) if (c.kind === 'guard') { c.silent = true; c.onKing = () => { if (c.state === 'guard') startWorship(c); }; }
   for (const [x, z] of [[271.5, 124.5], [279.5, 124.5]]) { const c = add('soldier', x, GROUND + 1, z, null, 0); c.state = 'guard'; c.post = true; }  // sentries at the gate
   for (let i = 0; i < 8; i++) { // the marching squad
     const c = add('soldier', SQUAD_PATH[0][0], GROUND + 1, SQUAD_PATH[0][1], null, Math.PI / 2);
@@ -2780,6 +2802,7 @@ function updateCitizen(c, dt) {
         if (c.state === 'walk' && rand() < 0.3) { c.state = 'idle'; c.timer = 1.5 + rand() * 3; }
         else { c.state = 'walk'; c.yaw = rand() * Math.PI * 2; c.timer = 2 + rand() * 5; }
       }
+      if (c.kind === 'tourist') updateTourist(c, dt);
       if (c.state === 'walk') {
         if (stepCitizen(c, c.yaw, c.speed * dt)) moving = true;
         else { c.yaw += (rand() < 0.5 ? 1 : -1) * (Math.PI / 2 + rand() * Math.PI / 2); }
@@ -2787,7 +2810,7 @@ function updateCitizen(c, dt) {
       break;
     }
     case 'worship': {
-      c.yaw = Math.atan2(dx, dz);
+      if (c.kind !== 'guard') c.yaw = Math.atan2(dx, dz);   // royal guards salute without turning
       const t = 3.5 - c.timer;
       if (c.kind === 'guard' || c.kind === 'soldier') salute = Math.min(1, t * 4);
       else bow = t < 2.2 ? Math.max(0, Math.sin(t / 1.1 * Math.PI)) : 0;
@@ -2804,6 +2827,13 @@ function updateCitizen(c, dt) {
       break;
     }
     case 'talk': c.yaw = Math.atan2(dx, dz); break;
+    case 'parade': moving = stepParade(c, dt); break;     // changing of the guard
+    case 'photo': { // a tourist takes a photo of a royal guard
+      const g = c.photoOf; c.yaw = Math.atan2(g.x - c.x, g.z - c.z); c.timer -= dt;
+      if (c.timer < 1.6 && !c.flashed) { c.flashed = true; photoFlash(c); }
+      if (c.timer <= 0) { c.state = 'walk'; c.timer = 2; }
+      break;
+    }
     case 'march': // position is set by the squad (see updateSquad)
       if (squad.halt > 0) { c.yaw = Math.atan2(dx, dz); salute = 1; } else moving = true;
       break;
@@ -2835,6 +2865,7 @@ function updateCitizen(c, dt) {
   const wave = Math.sin(performance.now() / 1000 * 9 + c.idx) * 0.35;
   let aLx = armsUp ? -2.7 + wave : armSwing, aRx = armsUp ? -2.7 - wave : salute ? -2.3 : -armSwing, aLz = 0, aRz = salute ? -0.5 : 0;
   if (anim === 'clap') { const s = Math.abs(Math.sin(performance.now() / 1000 * 9)) * 0.35; aLx = aRx = -1.3; aLz = -0.05 - s; aRz = 0.05 + s; }
+  if (c.state === 'photo') { aRx = -1.45; aRz = 0.25; aLx = -1.3; aLz = -0.35; }
   if (anim === 'wave') { aRx = -2.8; aRz = -0.3 + Math.sin(performance.now() / 1000 * 10) * 0.45; }
   parts.armL.rotation.x += (aLx - parts.armL.rotation.x) * k;
   parts.armR.rotation.x += (aRx - parts.armR.rotation.x) * k;
@@ -2897,7 +2928,7 @@ const JOBS = {
 };
 const JOBS_BY_KIND = {
   citizen: ['Baker', 'Gardener', 'Tourist', 'Teacher', 'Painter', 'Musician', 'Shopkeeper', 'Postman', 'Librarian', 'Chef', 'Builder', 'Mason', 'Florist'],
-  soldier: ['Soldier', 'Soldier', 'Pilot', 'Mechanic'], servant: ['Butler', 'Maid', 'Royal Chef', 'Housekeeper'], farmer: ['Farmer'], staff: ['Train Driver', 'Station Master', 'Conductor'], fan: ['Gardener', 'Tourist', 'Florist', 'Fan Club Leader'], guard: ['Royal Guard'],
+  soldier: ['Soldier', 'Soldier', 'Pilot', 'Mechanic'], tourist: ['Tourist'], servant: ['Butler', 'Maid', 'Royal Chef', 'Housekeeper'], farmer: ['Farmer'], staff: ['Train Driver', 'Station Master', 'Conductor'], fan: ['Gardener', 'Tourist', 'Florist', 'Fan Club Leader'], guard: ['Royal Guard'],
 };
 const QUEST_REWARDS = [['gold', 2], ['torch', 8], ['lamp', 2], ['glass', 6], ['wool_red', 6], ['bricks', 8]];
 const WAVE_LINES = ['*waves back happily*', 'Hello, Your Majesty! *waves*', 'The King waved at ME! Best day ever!', 'Hi hi hi! *waves with both hands*'];
@@ -3356,6 +3387,62 @@ function updateSquad(dt) {
   });
 }
 
+/* ---------- Royal guards: changing of the guard and tourists with cameras ---------- */
+// Posts in front of the Royal Residence (entrance with sentry boxes, and the garden gate)
+const ROYAL_POSTS = [
+  { post: [142.5, 32.5], via: [[146.5, 31.5], [146.5, 33.5], [142.5, 33.5]] },
+  { post: [150.5, 32.5], via: [[146.5, 31.5], [146.5, 33.5], [150.5, 33.5]] },
+  { post: [142.5, 50.5], via: [[146.5, 31.5], [146.5, 37.5], [141.5, 39.5], [141.5, 49.5]] },
+  { post: [146.5, 50.5], via: [[146.5, 31.5], [146.5, 37.5], [150.5, 39.5], [150.5, 49.5]] },
+];
+const GUARD_RESERVE = [[143.5, 27.5], [149.5, 27.5], [143.5, 25.5], [149.5, 25.5]];   // waiting in the entrance hall
+const royalGuards = { onDuty: [], reserve: [], timer: 75 };
+function marchTo(c, route) { c.route = route.map(p => p.slice()); c.state = 'parade'; }
+function changeOfTheGuard() {
+  const near = Math.hypot(player.pos.x - 146, player.pos.z - 40) < 70;
+  if (near) toast('Changing of the Guard! The new guards march out.', 3.5);
+  for (let i = 0; i < 4; i++) {
+    const oldG = royalGuards.onDuty[i], newG = royalGuards.reserve[i], r = ROYAL_POSTS[i];
+    marchTo(newG, [[146.5, 28.5], ...r.via, r.post]);
+    marchTo(oldG, [...r.via.slice().reverse(), [146.5, 28.5], GUARD_RESERVE[i]]);
+    newG.marchDelay = 2.5 + i * 0.8; oldG.marchDelay = i * 0.8;
+    royalGuards.onDuty[i] = newG; royalGuards.reserve[i] = oldG;
+  }
+  S.guardChanges = (S.guardChanges || 0) + 1;
+}
+function updateRoyalGuards(dt) {
+  if (!royalGuards.onDuty.length) return;
+  if ((royalGuards.timer -= dt) <= 0) { royalGuards.timer = 150; changeOfTheGuard(); }
+}
+function stepParade(c, dt) { // follow the route with stiff marching steps; returns true while moving
+  if (c.marchDelay > 0) { c.marchDelay -= dt; return false; }
+  const t = c.route[0]; if (!t) return false;
+  const dx = t[0] - c.x, dz = t[1] - c.z, d = Math.hypot(dx, dz), step = 1.5 * dt;
+  c.yaw = Math.atan2(dx, dz);
+  if (d <= step) { c.x = t[0]; c.z = t[1]; c.route.shift(); if (!c.route.length) { c.state = 'guard'; c.home = [c.x, c.z, 0]; c.yaw = 0; } }
+  else { c.x += dx / d * step; c.z += dz / d * step; }
+  return true;
+}
+// Tourists: walk around, take photos of the guards and try to make them laugh
+const TOURIST_LINES = ['Say cheese!', 'Smile, please!', 'Can you laugh? Just a little?', '*makes a funny face*', 'Knock knock! ...nothing?', 'Wow, he REALLY does not move!', 'This one is for my grandma!', 'Is he even real?!', 'Click! Perfect!'];
+const flash = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false }));
+flash.scale.set(0.9, 0.9, 1); flash.visible = false; scene.add(flash);
+let flashT = 0;
+const _fp = new THREE.Vector3();
+function updateTourist(c, dt) { // called while a tourist walks; may start a photo
+  c.photoT = (c.photoT ?? 3 + rand() * 6) - dt;
+  if (c.photoT > 0) return;
+  c.photoT = 6 + rand() * 8;
+  let best = null, bd = 7;
+  for (const g of royalGuards.onDuty) { const d = Math.hypot(g.x - c.x, g.z - c.z); if (d < bd && g.state === 'guard') { bd = d; best = g; } }
+  if (best) { c.state = 'photo'; c.timer = 3.2; c.photoOf = best; c.flashed = false; }
+}
+function updateFlash(dt) { if (flashT > 0 && (flashT -= dt) <= 0) flash.visible = false; }
+function photoFlash(c) {
+  c.parts.camera.getWorldPosition(_fp); flash.position.copy(_fp); flash.visible = true; flashT = 0.12;
+  setBubble(c, pick(TOURIST_LINES), 2.5);
+}
+
 /* =====================================================================
    17. FACTS BLOCK – random, useless, ironic facts based on real game data
    To add your own fact: add one more line to the FACTS list below.
@@ -3517,6 +3604,8 @@ function frame(now) {
   updateFlags();
   updateFlyover(dt);
   updateSquad(dt);
+  updateRoyalGuards(dt);
+  updateFlash(dt);
   updateTarget();
   updateLookCitizen();
   updateBreaking(dt);
@@ -3564,7 +3653,7 @@ function startGame() {
   worldReady = true;
   const cta = $('cta'); cta.textContent = 'Click to rule'; cta.classList.remove('loading');
   // debug helpers for the browser console (e.g. __endo.player.pos)
-  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, inv, addItem, countItem, spawnDrop, drops, selectSlot, closeInventory, getMeta, changes, writeSave, openInventory, openDialog, dialogAction, closeDialog, get lookCitizen() { return lookCitizen; }, get dialogOpen() { return dialogOpen; }, setTime: t => dayTime = t, sitOnThrone, standUp, helis, get heli() { return heli; }, startFlyover, squad, cycleCamera, get camMode() { return camMode; }, get kingModel() { return kingModel; } };
+  window.__endo = { player, S, B, setBlock, getBlock, keys, interact, useOrPlace, showFact, chunks, get target() { return target; }, set playing(v) { playing = v; }, get playing() { return playing; }, raycast, camera, citizens, train, FACTS, gameData, buildChunk, renderer, inv, addItem, countItem, spawnDrop, drops, selectSlot, closeInventory, getMeta, changes, writeSave, openInventory, openDialog, dialogAction, closeDialog, get lookCitizen() { return lookCitizen; }, get dialogOpen() { return dialogOpen; }, setTime: t => dayTime = t, sitOnThrone, standUp, helis, get heli() { return heli; }, startFlyover, squad, royalGuards, changeOfTheGuard, cycleCamera, get camMode() { return camMode; }, get kingModel() { return kingModel; } };
 }
 setTimeout(startGame, 50);
 requestAnimationFrame(frame);
