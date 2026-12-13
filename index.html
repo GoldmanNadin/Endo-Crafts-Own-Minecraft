@@ -868,6 +868,7 @@ function plaza(lx0, lz0, lx1, lz1, rng) {
   for (let k = -2; k <= 2; k++) { G(cx + k, GROUND + 1, lz1 - 3, B.wood_slab); G(cx + k, GROUND + 1, lz0 + 3, B.wood_slab); }
   G(lx0 + 5, GROUND + 1, lz1 - 1, B.facts);
   statue();
+  flagPole(138, GROUND + 1, 176); flagPole(150, GROUND + 1, 176);
 }
 function genCity(rng) {
   const zMin = ZL[0] - 4, zMax = ZL[5] + 4, xMin = XL[0] - 4, xMax = XL[5] + 4;
@@ -927,6 +928,7 @@ function genStation(rng) {
   fill(229, GROUND + 1, 150, 300, 45, 196, 0);
   fill(229, GROUND, 150, 300, GROUND, 196, B.grass);
   fill(229, GROUND, 156, 239, GROUND, 192, B.sidewalk);
+  flagPole(231, GROUND + 1, 158); flagPole(231, GROUND + 1, 190);
   fill(239, GROUND, 167, 300, GROUND, 169, B.gravel);
   for (let x = 240; x <= 300; x++) G(x, GROUND + 1, RAILZ, B.rail, 0);
   G(239, GROUND + 1, RAILZ, B.steel);
@@ -1036,6 +1038,15 @@ function genCountryside(rng) {
   G(best[0], best[2] + 1, best[1], B.facts); G(best[0] + 1, best[2] + 1, best[1], B.torch);
 }
 
+// ---------- Flag poles and banners (the flag itself is drawn in section 16c) ----------
+const FLAG_POLES = [];   // [x, y of the top, z, size]
+const BANNERS = [];      // [x, y, z, rotY, width, height]
+function flagPole(x, y, z, h = 9, size = 1) {
+  fill(x, y, z, x, y + h + 1, z, 0);
+  fill(x, y, z, x, y + h - 1, z, B.steel); G(x, y + h, z, B.gold);
+  FLAG_POLES.push([x + 0.5, y + h - 0.15, z + 0.5, size]);
+}
+
 // ---------- Inside the Royal Residence ----------
 // Floors: ground floor feet at y35, first floor at y41, second floor at y46.
 // West wing x121-137, centre x139-153, east wing x155-171 (walls at x138 and x154).
@@ -1056,7 +1067,10 @@ function stairRun(x0, x1, zStart, y0, steps) { // half-block steps going north (
     for (let x = x0; x <= x1; x++) { if (fy - 1 >= y0) fill(x, y0, z, x, fy - 1, z, B.marble); if (top % 1) G(x, fy, z, B.stone_slab); }
   }
 }
-function woolBanner(x, y, z) { G(x, y + 3, z, B.gold); fill(x, y, z, x, y + 2, z, B.wool_green); G(x, y + 1, z, B.gold); }
+function woolBanner(x, y, z) { // banner rod with the kingdom's flag hanging in front of the wall
+  G(x, y + 3, z, B.gold); fill(x, y, z, x, y + 2, z, B.wool_green);
+  const n = z < 20 ? 1 : -1; BANNERS.push([x + 0.5, y + 1.45, z + 0.5 + n * 0.52, n > 0 ? 0 : Math.PI, 0.9, 2.25]);
+}
 function furnishResidence() {
   // room walls with doorways on every floor
   for (const [fy, hgt, doorW, doorE] of [[35, 5, 19, 19], [41, 4, 13, 13], [46, 4, 13, 19]]) {
@@ -1071,6 +1085,7 @@ function furnishResidence() {
   fill(151, 40, 18, 153, 40, 23, 0); stairRun(151, 153, 28, 35, 12);                          // big staircase up
   for (let z = 18; z <= 24; z++) G(150, 41, z, B.glass); fill(151, 41, 24, 153, 41, 24, B.glass);
   G(140, 35, 14, B.facts);
+  BANNERS.push([146.5, 37.4, 11.02, 0, 3, 2]);                                             // big flag above the carpet
   // ===== Ground floor: throne room =====
   fill(126, 34, 19, 137, 34, 21, B.wool_red); fill(126, 34, 18, 137, 34, 18, B.gold); fill(126, 34, 22, 137, 34, 22, B.gold);
   fill(122, 35, 15, 125, 35, 25, B.marble);                                                  // raised platform
@@ -1229,6 +1244,8 @@ function genVilla(rng) {
     }
   }
   furnishResidence();
+  flagPole(131, Y, 45); flagPole(161, Y, 45);
+  FLAG_POLES.push([146.5, 62.9, 20.5, 1.3]);                                                  // on the golden spire
   reserve(100, 4, 192, 54); reserve(140, 53, 148, 84);
 }
 
@@ -2050,6 +2067,7 @@ function makeSkin(o) {
   // --- leg (u=0, v=16, 4x12x4) ---
   rect(0, 20, 16, 12, o.pants); rect(4, 16, 4, 4, o.pants); rect(8, 16, 4, 4, o.shoes);
   rect(0, 29, 16, 3, o.shoes);
+  if (o.patch) for (const ax of [41, 49]) { rect(ax, 21, 3, 2, 0x1f5a2a, 0); px(ax + 1, 21, 0xffd447, 0); px(ax, 22, 0xf4f4f4, 0); px(ax + 2, 22, 0xf4f4f4, 0); } // flag on the sleeves
   return c;
 }
 function mulInt(hex, f) { const c = mul(C(hex), f); return (c[0] << 16) | (c[1] << 8) | c[2]; }
@@ -2521,11 +2539,11 @@ function skinFor(kind, r) {
     };
   }
   if (kind === 'staff') {
-    o.shirt = 0x1d3a6e; o.pants = 0x1d3a6e; o.sleeve = 11; o.cuff = 0xffd447; o.shoes = 0x111111;
+    o.shirt = 0x1d3a6e; o.pants = 0x1d3a6e; o.sleeve = 11; o.cuff = 0xffd447; o.shoes = 0x111111; o.patch = true;
     o.detail = (px, rect) => { rect(23, 20, 2, 11, 0xf4f4f4, 0); for (const y of [22, 25, 28]) { px(22, y, 0xffd447, 0); px(25, y, 0xffd447, 0); } rect(20, 20, 8, 1, 0xc8323c, 0); };
   }
   if (kind === 'guard') {
-    o.shirt = 0xb01e2a; o.pants = 0x15151a; o.sleeve = 11; o.cuff = 0xffd447; o.shoes = 0x111111; o.hairStyle = 'short';
+    o.shirt = 0xb01e2a; o.pants = 0x15151a; o.sleeve = 11; o.cuff = 0xffd447; o.shoes = 0x111111; o.hairStyle = 'short'; o.patch = true;
     o.detail = (px, rect) => { rect(20, 30, 8, 1, 0xffd447, 0); for (const y of [21, 23, 25, 27]) px(24, y, 0xffd447, 0); rect(16, 20, 4, 2, 0xffd447, 0); rect(28, 20, 4, 2, 0xffd447, 0); };
   }
   if (kind === 'servant') { // black tailcoat, white shirt and a golden bow tie
@@ -2995,6 +3013,75 @@ function updateThrone(dt) {
 }
 
 /* =====================================================================
+   16c. THE FLAG OF THE KINGDOM OF ENDO (original design, pixel art)
+   Dark green field, a golden crown and white mountains.
+   ===================================================================== */
+const FLAG_COLORS = { field: '#1f5a2a', fieldDark: '#174a22', crown: '#ffd447', crownDark: '#c8961e', jewel: '#d01818', mountain: '#f4f4f4', mountainShade: '#c9d3d9' };
+function drawFlag(g, w, h) { // draws the flag into any canvas area (w x h pixels, 3:2 looks best)
+  const u = w / 48, v = h / 32, P = (x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(Math.floor(x * u), Math.floor(y * v), Math.ceil(ww * u), Math.ceil(hh * v)); };
+  P(0, 0, 48, 32, FLAG_COLORS.field);
+  for (let y = 0; y < 32; y += 4) P(0, y, 48, 1, FLAG_COLORS.fieldDark);
+  // white mountains along the bottom
+  for (const [cx, hw, top] of [[10, 14, 18], [27, 15, 14], [42, 11, 20]]) for (let y = top; y < 32; y++) {
+    const s = (y - top) * hw / (32 - top);
+    P(cx - s, y, s * 2, 1, FLAG_COLORS.mountain); P(cx, y, s, 1, FLAG_COLORS.mountainShade);
+  }
+  // golden crown in the middle
+  P(16, 9, 16, 4, FLAG_COLORS.crown); P(16, 12, 16, 1, FLAG_COLORS.crownDark);
+  for (const x of [16, 22.5, 29]) P(x, 4, 3, 5, FLAG_COLORS.crown);
+  for (const x of [19, 26]) P(x, 6, 3, 3, FLAG_COLORS.crown);
+  for (const x of [17, 23.5, 30]) P(x, 3, 1, 1, FLAG_COLORS.crown);
+  P(23, 10, 2, 2, FLAG_COLORS.jewel); P(18, 10, 2, 2, FLAG_COLORS.jewel); P(28, 10, 2, 2, FLAG_COLORS.jewel);
+}
+function drawBanner(g) { // 16 x 40 hanging banner with the same symbols
+  const P = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  P(0, 0, 16, 36, FLAG_COLORS.field);
+  P(2, 8, 12, 3, FLAG_COLORS.crown); P(2, 10, 12, 1, FLAG_COLORS.crownDark);
+  P(2, 4, 2, 4, FLAG_COLORS.crown); P(7, 3, 2, 5, FLAG_COLORS.crown); P(12, 4, 2, 4, FLAG_COLORS.crown); P(7, 9, 2, 1, FLAG_COLORS.jewel);
+  for (const [cx, hw, top] of [[5, 6, 20], [11, 5, 25]]) for (let y = top; y < 36; y++) { const s = (y - top) * hw / (36 - top); P(Math.floor(cx - s), y, Math.ceil(s * 2), 1, FLAG_COLORS.mountain); }
+  for (let x = 0; x < 16; x++) P(x, 36, 1, x % 2 ? 4 : 3, FLAG_COLORS.crown);
+}
+function flagTexture(w, h, vertical) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  if (vertical) drawBanner(g); else drawFlag(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  return t;
+}
+const flagTex = flagTexture(48, 32);
+const flags = [];
+// FLAG_POLES and BANNERS are filled in by the world generator
+function buildFlags() {
+  const mat = new THREE.MeshLambertMaterial({ map: flagTex, side: THREE.DoubleSide });
+  for (const [x, y, z, size] of FLAG_POLES) {
+    const geo = new THREE.PlaneGeometry(3 * size, 2 * size, 12, 2); geo.translate(1.5 * size, -1 * size, 0);
+    const m = new THREE.Mesh(geo, mat); m.position.set(x + 0.08, y, z); scene.add(m);
+    flags.push({ mesh: m, base: Float32Array.from(geo.attributes.position.array), size, phase: x * 0.3 + z * 0.1 });
+  }
+  const bannerTex = flagTexture(16, 40, true);
+  const bmat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide, alphaTest: 0.5 }); dayLitMaterials.push(bmat);
+  const fmat = new THREE.MeshBasicMaterial({ map: flagTex }); dayLitMaterials.push(fmat);
+  for (const [x, y, z, rotY, w, h] of BANNERS) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), h > w ? bmat : fmat);
+    m.position.set(x, y, z); m.rotation.y = rotY; scene.add(m);
+  }
+}
+function updateFlags() { // flags flutter in the wind (only the ones near the King)
+  const t = performance.now() / 1000;
+  for (const f of flags) {
+    const p = f.mesh.position;
+    if (Math.abs(p.x - player.pos.x) > 110 || Math.abs(p.z - player.pos.z) > 110) continue;
+    const a = f.mesh.geometry.attributes.position, b = f.base;
+    for (let i = 0; i < a.count; i++) {
+      const u = b[i * 3] / (3 * f.size);
+      a.array[i * 3 + 2] = Math.sin(t * 4 + f.phase - u * 5) * 0.22 * u * f.size;
+      a.array[i * 3 + 1] = b[i * 3 + 1] - u * u * 0.12 * f.size;
+    }
+    a.needsUpdate = true;
+  }
+}
+
+/* =====================================================================
    17. FACTS BLOCK – random, useless, ironic facts based on real game data
    To add your own fact: add one more line to the FACTS list below.
    "g" contains live game data (see gameData() underneath).
@@ -3149,6 +3236,7 @@ function frame(now) {
   updateSky(dt);
   updateCitizens(dt);
   updateThrone(dt);
+  updateFlags();
   updateTarget();
   updateLookCitizen();
   updateBreaking(dt);
@@ -3179,6 +3267,7 @@ function startGame() {
   buildTrain();
   buildKingModel();
   buildGalleryStatue();
+  buildFlags();
   if (typeof afterWorldGenerated === 'function') afterWorldGenerated(save);
   if (save) {
     if (save.player) { player.pos.set(save.player.x, save.player.y, save.player.z); player.yaw = save.player.yaw; player.pitch = save.player.pitch; player.flying = !!save.player.flying; }
