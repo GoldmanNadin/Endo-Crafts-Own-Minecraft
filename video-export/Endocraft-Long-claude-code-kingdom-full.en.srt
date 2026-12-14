@@ -1,0 +1,588 @@
+1
+00:00:00,250 --> 00:00:01,950
+I used Claude Code to make my
+
+2
+00:00:01,950 --> 00:00:04,230
+own Minecraft-inspired kingdom.
+
+3
+00:00:04,430 --> 00:00:06,350
+A palace, a railway,
+
+4
+00:00:06,450 --> 00:00:08,510
+people calling me Your Majesty.
+
+5
+00:00:08,770 --> 00:00:09,970
+Finally, a game with
+
+6
+00:00:09,970 --> 00:00:12,150
+realistic expectations of me.
+
+7
+00:00:13,300 --> 00:00:14,960
+Welcome to Endo Craft.
+
+8
+00:00:15,160 --> 00:00:16,500
+The plan was simple.
+
+9
+00:00:20,000 --> 00:00:21,760
+Give Endo a kingdom and absolutely
+
+10
+00:00:21,760 --> 00:00:23,780
+no reason to stay humble.
+
+11
+00:00:27,000 --> 00:00:29,120
+A city, a train to the countryside,
+
+12
+00:00:29,140 --> 00:00:30,580
+and a royal residence.
+
+13
+00:00:31,000 --> 00:00:32,200
+Just a small place.
+
+14
+00:00:32,220 --> 00:00:33,260
+With a throne room.
+
+15
+00:00:33,280 --> 00:00:34,280
+And a library.
+
+16
+00:00:34,660 --> 00:00:35,860
+Normal starter-home stuff.
+
+17
+00:00:36,000 --> 00:00:37,980
+I also wanted citizens,
+
+18
+00:00:38,000 --> 00:00:40,180
+royal guards, and a peaceful army.
+
+19
+00:00:44,000 --> 00:00:44,940
+The aircraft are for the
+
+20
+00:00:44,940 --> 00:00:46,560
+aesthetic, obviously.
+
+21
+00:00:54,000 --> 00:00:55,460
+And a facts block.
+
+22
+00:00:55,560 --> 00:00:56,580
+Being king should not
+
+23
+00:00:56,580 --> 00:00:57,480
+stop me from learning
+
+24
+00:00:57,480 --> 00:00:59,780
+completely unnecessary information.
+
+25
+00:01:00,500 --> 00:01:01,940
+That was the wishlist.
+
+26
+00:01:07,000 --> 00:01:08,800
+Here is the first version.
+
+27
+00:01:08,980 --> 00:01:10,640
+One HTML file.
+
+28
+00:01:10,660 --> 00:01:12,220
+An entire city.
+
+29
+00:01:14,300 --> 00:01:15,820
+A deeply reasonable amount
+
+30
+00:01:15,820 --> 00:01:17,160
+of attention for me.
+
+31
+00:01:18,400 --> 00:01:21,020
+We start with a giant golden statue.
+
+32
+00:01:21,060 --> 00:01:22,660
+Apparently, this is me.
+
+33
+00:01:22,680 --> 00:01:23,580
+The resemblance is
+
+34
+00:01:23,580 --> 00:01:24,660
+mostly the confidence.
+
+35
+00:01:24,660 --> 00:01:27,040
+It says President Endo.
+
+36
+00:01:27,060 --> 00:01:28,780
+We are still working on the branding.
+
+37
+00:01:29,560 --> 00:01:31,300
+The city already has streets,
+
+38
+00:01:31,320 --> 00:01:33,500
+buildings, and people walking around.
+
+39
+00:01:41,000 --> 00:01:42,540
+This guy wants a selfie.
+
+40
+00:01:42,640 --> 00:01:43,540
+I have been here for
+
+41
+00:01:43,540 --> 00:01:45,060
+about thirty seconds.
+
+42
+00:01:45,080 --> 00:01:45,960
+The fame is becoming
+
+43
+00:01:45,960 --> 00:01:47,380
+difficult to manage.
+
+44
+00:01:48,300 --> 00:01:49,860
+And here is the station.
+
+45
+00:01:49,920 --> 00:01:51,840
+A proper entrance, platforms,
+
+46
+00:01:51,860 --> 00:01:53,180
+and a purple train.
+
+47
+00:01:53,200 --> 00:01:54,160
+Public transport.
+
+48
+00:01:54,180 --> 00:01:55,720
+But make it emotionally dependent
+
+49
+00:01:55,720 --> 00:01:57,340
+on the royal color scheme.
+
+50
+00:02:04,200 --> 00:02:06,060
+The staff call me glorious leader
+
+51
+00:02:06,060 --> 00:02:07,780
+while telling me to mind the gap.
+
+52
+00:02:07,800 --> 00:02:08,540
+Even the safety
+
+53
+00:02:08,540 --> 00:02:09,800
+announcements compliment me.
+
+54
+00:02:09,800 --> 00:02:11,600
+Five-star service.
+
+55
+00:02:13,000 --> 00:02:14,660
+Now we are heading out of the city.
+
+56
+00:02:15,160 --> 00:02:17,280
+Fields, trees, a little village.
+
+57
+00:02:17,360 --> 00:02:18,780
+Somewhere far enough from the palace
+
+58
+00:02:18,780 --> 00:02:20,620
+to recover from my personality.
+
+59
+00:02:39,000 --> 00:02:40,780
+Back in town, there is a park.
+
+60
+00:02:40,800 --> 00:02:42,440
+And another citizen with very
+
+61
+00:02:42,440 --> 00:02:43,580
+enthusiastic opinions
+
+62
+00:02:43,580 --> 00:02:44,820
+about my leadership.
+
+63
+00:02:44,880 --> 00:02:46,180
+I respect the commitment.
+
+64
+00:02:56,700 --> 00:02:58,220
+Then there is my home.
+
+65
+00:02:58,340 --> 00:03:00,340
+White walls, gold details,
+
+66
+00:03:00,360 --> 00:03:01,720
+people waiting outside.
+
+67
+00:03:01,740 --> 00:03:03,360
+A modest starter house.
+
+68
+00:03:03,380 --> 00:03:04,880
+For someone starting as king.
+
+69
+00:03:04,900 --> 00:03:06,760
+The approval meter is not quite
+
+70
+00:03:06,760 --> 00:03:08,240
+as enthusiastic as the crowd.
+
+71
+00:03:08,240 --> 00:03:09,900
+I will be accepting compliments
+
+72
+00:03:09,900 --> 00:03:11,640
+and ignoring statistics.
+
+73
+00:03:20,400 --> 00:03:21,600
+For the second version,
+
+74
+00:03:21,620 --> 00:03:23,400
+the brief gets more personal.
+
+75
+00:03:23,420 --> 00:03:24,300
+My skin.
+
+76
+00:03:24,320 --> 00:03:25,180
+A crown.
+
+77
+00:03:25,240 --> 00:03:26,000
+A cape.
+
+78
+00:03:26,120 --> 00:03:27,300
+More interactions.
+
+79
+00:03:27,840 --> 00:03:28,860
+Essential infrastructure.
+
+80
+00:03:35,500 --> 00:03:36,540
+First discovery:
+
+81
+00:03:36,560 --> 00:03:38,380
+My inventory is empty.
+
+82
+00:03:38,400 --> 00:03:40,920
+I own a palace and zero blocks.
+
+83
+00:03:40,940 --> 00:03:42,040
+The royal budget has been
+
+84
+00:03:42,040 --> 00:03:43,860
+allocated very carefully.
+
+85
+00:03:54,800 --> 00:03:57,540
+But now I can actually see Endo.
+
+86
+00:03:57,560 --> 00:04:00,580
+Black skin, red eyes, crown, cape.
+
+87
+00:04:00,640 --> 00:04:01,400
+There we go.
+
+88
+00:04:01,400 --> 00:04:02,960
+The kingdom finally has
+
+89
+00:04:02,960 --> 00:04:04,700
+the correct main character.
+
+90
+00:04:05,110 --> 00:04:06,110
+Inside the library,
+
+91
+00:04:06,130 --> 00:04:08,210
+I meet Theo Gravelton, the butler.
+
+92
+00:04:08,230 --> 00:04:10,590
+There is an actual conversation menu.
+
+93
+00:04:10,650 --> 00:04:11,790
+Naturally, I go straight
+
+94
+00:04:11,790 --> 00:04:13,150
+for a useless fact.
+
+95
+00:04:13,170 --> 00:04:14,370
+The reply announces that
+
+96
+00:04:14,370 --> 00:04:16,330
+I won the useless lottery.
+
+97
+00:04:16,370 --> 00:04:18,190
+I built an entire kingdom to
+
+98
+00:04:18,190 --> 00:04:20,230
+get trolled in my own library.
+
+99
+00:04:20,530 --> 00:04:21,370
+Theo understood the
+
+100
+00:04:21,370 --> 00:04:22,770
+channel immediately.
+
+101
+00:04:28,000 --> 00:04:29,640
+The palace tour continues.
+
+102
+00:04:29,920 --> 00:04:30,840
+More gold.
+
+103
+00:04:30,920 --> 00:04:31,920
+More rooms.
+
+104
+00:04:32,020 --> 00:04:33,280
+A portrait with excellent
+
+105
+00:04:33,280 --> 00:04:34,580
+taste in subjects.
+
+106
+00:04:41,000 --> 00:04:44,000
+Outside, the tourists are excited.
+
+107
+00:04:51,000 --> 00:04:53,460
+Inside, the guards keep announcing me.
+
+108
+00:04:53,480 --> 00:04:55,360
+And finally, the throne.
+
+109
+00:04:55,520 --> 00:04:56,860
+All of this for a very
+
+110
+00:04:56,860 --> 00:04:58,560
+fancy place to sit.
+
+111
+00:04:58,720 --> 00:04:59,980
+Promoted to chair.
+
+112
+00:05:00,060 --> 00:05:01,200
+Career complete.
+
+113
+00:05:10,500 --> 00:05:11,160
+The kingdom looks
+
+114
+00:05:11,160 --> 00:05:12,460
+pretty good at night.
+
+115
+00:05:21,000 --> 00:05:22,640
+The station is lit up.
+
+116
+00:05:22,660 --> 00:05:23,580
+The train is waiting.
+
+117
+00:05:13,500 --> 00:05:14,920
+My statue is still working
+
+118
+00:05:14,920 --> 00:05:16,700
+hard at being enormous.
+
+119
+00:05:30,000 --> 00:05:31,740
+Now for the peaceful army.
+
+120
+00:05:32,060 --> 00:05:32,600
+Soldiers.
+
+121
+00:05:56,500 --> 00:05:57,090
+A hangar.
+
+122
+00:05:57,110 --> 00:05:58,260
+Aircraft.
+
+123
+00:05:58,420 --> 00:05:59,460
+Very peaceful.
+
+124
+00:05:59,700 --> 00:06:01,160
+Very accessorized.
+
+125
+00:06:02,000 --> 00:06:04,460
+I try interacting near the aircraft.
+
+126
+00:06:04,600 --> 00:06:06,220
+Nothing to interact with here.
+
+127
+00:06:06,360 --> 00:06:08,460
+So this is a royal inspection.
+
+128
+00:06:08,660 --> 00:06:09,460
+The flight demonstration
+
+129
+00:06:09,460 --> 00:06:10,980
+remains unproven.
+
+130
+00:06:11,080 --> 00:06:12,220
+Probably sensible.
+
+131
+00:06:12,460 --> 00:06:13,660
+My qualifications currently
+
+132
+00:06:13,660 --> 00:06:15,580
+consist of wearing a crown.
+
+133
+00:06:22,000 --> 00:06:23,720
+One last visit to the village.
+
+134
+00:06:23,960 --> 00:06:25,100
+Quiet paths.
+
+135
+00:06:25,220 --> 00:06:26,240
+Small houses.
+
+136
+00:06:26,400 --> 00:06:28,000
+A train back to the city.
+
+137
+00:06:28,100 --> 00:06:29,900
+That is my favorite part.
+
+138
+00:06:29,940 --> 00:06:30,660
+There is somewhere to
+
+139
+00:06:30,660 --> 00:06:32,140
+go beyond the palace.
+
+140
+00:06:37,300 --> 00:06:39,360
+A kingdom made with Claude Code.
+
+141
+00:06:39,440 --> 00:06:40,600
+Still no evidence that
+
+142
+00:06:40,600 --> 00:06:42,100
+Endo should be in charge.
+
+143
+00:06:45,200 --> 00:06:47,140
+Subscribe to Endo Craft for
+
+144
+00:06:47,140 --> 00:06:48,940
+Minecraft builds, adventures,
+
+145
+00:06:48,980 --> 00:06:50,020
+and useless facts with
+
+146
+00:06:50,020 --> 00:06:52,100
+entirely too much confidence.
+
+147
+00:06:52,200 --> 00:06:54,180
+King Endo approves this message.
+

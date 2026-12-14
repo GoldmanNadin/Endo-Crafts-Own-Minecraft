@@ -6,21 +6,22 @@ built my own minecraft-inspired kingdom with claude code and ngl it went straigh
 
 CHAPTERS:
 0:00 Welcome to my kingdom
-0:12 The wishlist
-0:41 Version 1: the golden statue
-1:11 The train station
-1:27 Out to the countryside
-1:35 The park
-1:43 My home
-1:58 Version 2: skin, crown and cape
-2:07 Empty inventory
-2:16 Finally seeing Endo
-2:26 Theo the butler
-2:44 Palace tour and the throne
-3:03 The kingdom at night
-3:13 The peaceful army
-3:34 One last village visit
-3:45 Made with Claude Code
+0:13 The wishlist
+1:07 Version 1: one HTML file
+1:18 The golden statue
+1:48 The train station
+2:13 Out to the countryside
+2:39 The park
+2:56 My home
+3:20 Version 2: skin, crown and cape
+3:35 Empty inventory
+3:54 Finally seeing Endo
+4:05 Theo the butler
+4:28 Palace tour and the throne
+5:10 The kingdom at night
+5:30 The peaceful army
+6:22 One last village visit
+6:37 Made with Claude Code
 
 #minecraft #minecraftbuilding #claudecode
 #minecraftkingdom
@@ -36,8 +37,8 @@ Voice: ElevenLabs "Liam - Energetic Social Media Creator" (from your upload)
 Music: none yet (F:\Minecraft\Musik was not available in this session)
 Original game audio: fully removed
 
-SHORT CANDIDATES (times in the finished video):
-- 2:26–2:44 — Theo the butler, the useless fact and "you won the useless lottery"; hook: "I built an entire kingdom to get trolled in my own library"
-- 0:50–1:11 — giant golden statue "President Endo" + the selfie guy; hook: the statue reveal
-- 1:11–1:27 — station staff call me "glorious leader" while telling me to mind the gap; hook: "Mind the gap, glorious leader!"
-- 3:13–3:34 — peaceful army, hangar, aircraft, "Nothing to interact with here"; hook: the jets on the airfield
+SHORT CANDIDATES (times in the finished full-length video):
+- 4:05–4:28 — Theo the butler, the useless fact and "you won the useless lottery"; hook: "I built an entire kingdom to get trolled in my own library"
+- 1:18–1:48 — giant golden statue "President Endo" + the selfie guy; hook: the statue reveal
+- 2:04–2:20 — station staff call me "glorious leader" while telling me to mind the gap; hook: "Mind the gap, glorious leader!"
+- 5:56–6:21 — hangar, aircraft, "Nothing to interact with here"; hook: the jets on the airfield
