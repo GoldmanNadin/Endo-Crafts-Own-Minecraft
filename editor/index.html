@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Endo Craft Editor</title>
+<meta name="claude:search" content="A browser video editor for a Minecraft-style kingdom video. The video plays in a preview with live subtitles; below it a timeline shows the video, every voice-over take and a music track. Takes can be dragged, trimmed, retimed, re-worded or deleted, video parts can be split and cut out, and music can be loaded from your own computer. Similar to a simple non-linear editor such as a mini Premiere or CapCut.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14121b;--panel:#1e1b28;--line:#2d2a3a;--ink:#f3f1f8;--dim:#a29fb3;--gold:#f8de2e;--voice:#6d4fd6;--voice2:#8b72ee;--vid:#2f6f8e;--music:#27963a;--red:#f80302}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 12px;min-height:40px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:#4a4560}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+button.main{background:var(--gold);color:#14121b;border-color:var(--gold);font-weight:800}
+button:disabled{opacity:.4;cursor:default}
+header{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font:400 26px/1 'Lilita One',Inter,sans-serif;margin:0 8px 0 0;color:var(--gold)}
+#time{font-variant-numeric:tabular-nums;font-weight:800;min-width:132px}
+.sp{flex:1}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:0}
+#stage{display:flex;align-items:center;justify-content:center;padding:12px;min-height:0;background:#0d0c12}
+#frame{position:relative;aspect-ratio:16/9;max-height:100%;max-width:100%;width:100%;background:#000;container-type:inline-size}
+@supports (height:1cqh){}
+#frame video{position:absolute;inset:0;width:100%;height:100%}
+#sub{position:absolute;left:4%;right:4%;bottom:13.5%;text-align:center;font:900 3.45cqw/1.15 Inter,sans-serif;color:#fff;letter-spacing:.02em;paint-order:stroke fill;-webkit-text-stroke:.62cqw #000;text-shadow:0 .25cqw .3cqw rgba(0,0,0,.55);pointer-events:none}
+#sub b{color:var(--gold);font-weight:900}
+#load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:#0d0c12;font-weight:600}
+#load div{width:240px;height:6px;background:var(--line);border-radius:3px;overflow:hidden}#load i{display:block;height:100%;width:0;background:var(--gold)}
+aside{border-left:1px solid var(--line);padding:14px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+aside h2{font-size:15px;margin:0;color:var(--dim);font-weight:600}
+aside section{display:flex;flex-direction:column;gap:8px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--dim)}
+textarea{background:#12111a;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px;resize:vertical;min-height:84px}
+input[type=range]{accent-color:var(--gold)}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.row button{flex:1}
+.note{font-size:13px;color:var(--dim)}
+#tl{border-top:1px solid var(--line);height:232px;display:flex;flex-direction:column;background:var(--panel)}
+#tlbar{display:flex;align-items:center;gap:10px;padding:6px 16px;font-size:13px;color:var(--dim)}
+#tlwrap{flex:1;display:grid;grid-template-columns:78px minmax(0,1fr);min-height:0}
+#heads div{height:48px;display:flex;align-items:center;padding-left:14px;font-size:13px;font-weight:600;color:var(--dim)}
+#heads div:first-child{height:24px}
+#scroll{overflow-x:auto;overflow-y:hidden;position:relative}
+#lanes{position:relative;height:100%}
+#ruler{height:24px;position:relative;border-bottom:1px solid var(--line);cursor:pointer}
+#ruler span{position:absolute;top:4px;font-size:11px;color:var(--dim);transform:translateX(-50%)}
+#ruler i{position:absolute;bottom:0;width:1px;height:6px;background:#4a4560}
+.lane{height:48px;position:relative;border-bottom:1px solid var(--line)}
+.clip{position:absolute;top:5px;bottom:5px;border-radius:6px;overflow:hidden;font-size:12px;line-height:1.2;padding:4px 7px;white-space:nowrap;cursor:grab;user-select:none;touch-action:none}
+.clip.v{background:var(--vid);border:1px solid #4790b4}
+.clip.t{background:var(--voice);border:1px solid var(--voice2)}
+.clip.t.mute{background:#3a3550;border-style:dashed;color:var(--dim)}
+.clip.m{background:var(--music);border:1px solid #3fbf55;cursor:default}
+.clip.sel{outline:2px solid var(--gold);outline-offset:1px;z-index:2}
+.clip .h{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize}.clip .h.l{left:0}.clip .h.r{right:0}
+.sc{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.35);pointer-events:none}
+#ph{position:absolute;top:0;bottom:0;width:2px;background:var(--gold);pointer-events:none;z-index:5}
+#ph::before{content:"";position:absolute;top:0;left:-5px;border:6px solid transparent;border-top-color:var(--gold)}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:min(640px,92vw);width:100%}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog textarea{width:100%;min-height:220px;font:13px/1.4 ui-monospace,monospace}
+#toast{position:fixed;left:50%;bottom:250px;transform:translateX(-50%);background:var(--gold);color:#14121b;font-weight:800;padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}aside{display:none}body.ins aside{display:flex;position:fixed;inset:auto 0 232px 0;max-height:45vh;background:var(--bg);border-top:1px solid var(--line);z-index:9}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Endo Craft Editor</h1>
+  <button id="play" class="main" title="Leertaste">▶ Abspielen</button>
+  <span id="time">0:00.0 / 0:00</span>
+  <button id="undo" title="Strg+Z">Rückgängig</button>
+  <button id="redo" title="Strg+Umschalt+Z">Wiederholen</button>
+  <button id="split" title="S">Schneiden</button>
+  <button id="del" title="Entf">Löschen</button>
+  <span class="sp"></span>
+  <button id="export" class="main">Fertig</button>
+  <button id="more">Laden</button>
+</header>
+<main>
+  <div id="stage"><div id="frame">
+    <video id="vid" muted playsinline preload="auto"></video>
+    <div id="sub"></div>
+    <div id="load"><span id="lt">Lade Video und Stimme…</span><div><i id="lb"></i></div></div>
+  </div></div>
+  <aside>
+    <section id="insp">
+      <h2>Auswahl</h2>
+      <p class="note" id="none">Klick einen Take (lila), einen Videoteil (blau) oder die Musikspur. Takes ziehst du an eine andere Stelle, an den Rändern kürzt du sie.</p>
+      <div id="tk" hidden>
+        <label>Untertitel-Text von Take <span id="tkn"></span><textarea id="tktext"></textarea></label>
+        <div class="row"><button id="tkhere">Zum Abspielkopf</button><button id="tkplay">Anhören</button></div>
+        <div class="row"><button id="tkl">−0,1 s</button><button id="tkr">+0,1 s</button><button id="tkmute">Stumm</button></div>
+        <p class="note" id="tkinfo"></p>
+      </div>
+      <div id="vs" hidden><p class="note" id="vsinfo"></p><div class="row"><button id="vsdel">Diesen Teil rausschneiden</button></div></div>
+    </section>
+    <section>
+      <h2>Musik</h2>
+      <label>Track aus F:\Minecraft\Musik<input type="file" id="mfile" accept="audio/*"></label>
+      <p class="note" id="mname">Noch keine Musik geladen.</p>
+      <label>Musik-Lautstärke <input type="range" id="mvol" min="0" max="1" step="0.01"></label>
+      <label>Musik leiser wenn Stimme spricht <input type="range" id="mduck" min="0" max="1" step="0.01"></label>
+      <label>Musik startet bei Sekunde <input type="range" id="moff" min="0" max="60" step="0.5"></label>
+    </section>
+    <section>
+      <h2>Stimme</h2>
+      <label>Stimm-Lautstärke <input type="range" id="vvol" min="0" max="1.5" step="0.01"></label>
+    </section>
+  </aside>
+</main>
+<div id="tl">
+  <div id="tlbar"><span>Zoom</span><input type="range" id="zoom" min="2" max="60" step="1" value="10"><span id="stat"></span></div>
+  <div id="tlwrap">
+    <div id="heads"><div></div><div>Video</div><div>Stimme</div><div>Musik</div></div>
+    <div id="scroll"><div id="lanes">
+      <div id="ruler"></div>
+      <div class="lane" id="lv"></div>
+      <div class="lane" id="lt2"></div>
+      <div class="lane" id="lm"></div>
+      <div id="ph"></div>
+    </div></div>
+  </div>
+</div>
+<dialog id="dlg">
+  <h2 id="dlgh" style="margin-top:0">Projekt</h2>
+  <p class="note" id="dlgp"></p>
+  <textarea id="dlgt" spellcheck="false"></textarea>
+  <div class="row" style="margin-top:10px"><button id="dlgcopy" class="main">Kopieren</button><button id="dlgload">Einfügen &amp; laden</button><button id="dlgreset">Auf Ausgangsstand zurücksetzen</button><button id="dlgx">Schließen</button></div>
+</dialog>
+<div id="toast"></div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const KEY = 'endocraft-editor-v1';
+let P, ORIG, voiceBuf = null, musicBuf = null, ctx = null;
+let sel = null; // {type:'t'|'v'|'m', i}
+let pps = 10; // px per second
+let playing = false, t0 = 0, pos0 = 0, pos = 0, nodes = [];
+const undoS = [], redoS = [];
+const vid = $('vid');
+
+const fmt = (s, d = 1) => { s = Math.max(0, s); const m = Math.floor(s / 60); const r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(d); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = m => { const t = $('toast'); t.textContent = m; t.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.opacity = 0, 1600); };
+
+// ---------- model helpers
+const segLen = s => s.out - s.in;
+const total = () => P.video.reduce((a, s) => a + segLen(s), 0);
+const segStarts = () => { let a = 0; return P.video.map(s => { const r = a; a += segLen(s); return r; }); };
+const tlen = t => t.out - t.in;
+function srcAt(t) { let a = 0; for (const s of P.video) { const L = segLen(s); if (t < a + L) return s.in + (t - a); a += L; } const l = P.video[P.video.length - 1]; return l ? l.out : 0; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {} }
+function commit() { undoS.push(JSON.stringify(P)); if (undoS.length > 200) undoS.shift(); redoS.length = 0; }
+function changed() { save(); render(); if (playing) restart(); }
+
+// ---------- chunks for subtitles (same rule as the render: ≤ ~38 chars per line)
+function chunks(words) {
+  const L = c => c.map(w => w[0]).join(' ').length;
+  const split = c => {
+    if (L(c) <= 38 || c.length < 3) return [c];
+    let best = null;
+    for (let k = 1; k < c.length; k++) { const a = c.slice(0, k), b = c.slice(k); const sc = Math.abs(L(a) - L(b)) - (a[a.length - 1][0].endsWith(',') ? 14 : 0) + (a.length < 2 || b.length < 2 ? 40 : 0); if (!best || sc < best[0]) best = [sc, k]; }
+    return split(c.slice(0, best[1])).concat(split(c.slice(best[1])));
+  };
+  return split(words);
+}
+function drawSub(t) {
+  const tk = P.takes.find(x => !x.mute && t >= x.at && t < x.at + tlen(x) + 0.35);
+  if (!tk || !tk.words.length) { $('sub').textContent = ''; return; }
+  const rel = t - tk.at;
+  let wi = 0; tk.words.forEach((w, i) => { if (rel >= w[1] - 0.01) wi = i; });
+  const cs = chunks(tk.words.map((w, i) => [...w, i]));
+  const c = cs.find(c => c.some(w => w[3] === wi)) || cs[0];
+  $('sub').innerHTML = c.map(w => w[3] === wi ? '<b>' + esc(w[0]) + '</b>' : esc(w[0])).join(' ');
+}
+
+// ---------- audio
+function stopAudio() { nodes.forEach(n => { try { n.stop(); } catch (e) {} }); nodes = []; }
+function schedule() {
+  const now = ctx.currentTime + 0.05; t0 = now; pos0 = pos;
+  const vg = ctx.createGain(); vg.gain.value = P.voiceVolume; vg.connect(ctx.destination);
+  if (voiceBuf) for (const tk of P.takes) {
+    if (tk.mute) continue; const end = tk.at + tlen(tk); if (end <= pos) continue;
+    const s = ctx.createBufferSource(); s.buffer = voiceBuf; s.connect(vg);
+    const skip = Math.max(0, pos - tk.at);
+    s.start(now + Math.max(0, tk.at - pos), tk.in + skip, tlen(tk) - skip); nodes.push(s);
+  }
+  if (musicBuf) {
+    const T = total(), g = ctx.createGain(); g.connect(ctx.destination);
+    const s = ctx.createBufferSource(); s.buffer = musicBuf; s.loop = true; s.connect(g);
+    const mo = (P.music.offset + pos) % musicBuf.duration; s.start(now, mo); nodes.push(s);
+    const base = P.music.volume, low = base * (1 - P.music.duck);
+    g.gain.setValueAtTime(pos < 0.6 ? 0 : base, now);
+    if (pos < 0.6) g.gain.linearRampToValueAtTime(base, now + 0.6 - pos);
+    for (const tk of P.takes) { if (tk.mute) continue; const a = tk.at - pos, b = tk.at + tlen(tk) - pos; if (b <= 0) continue;
+      g.gain.setTargetAtTime(low, now + Math.max(0, a - 0.15), 0.08); g.gain.setTargetAtTime(base, now + Math.max(0, b + 0.1), 0.25); }
+    const fo = T - 2 - pos; if (fo > 0) { g.gain.setTargetAtTime(0, now + fo, 0.5); } else g.gain.setValueAtTime(0, now);
+  }
+}
+function restart() { stopAudio(); schedule(); }
+async function play() {
+  if (!ctx) ctx = new AudioContext();
+  try { await ctx.resume(); } catch (e) {}
+  if (pos >= total() - 0.05) pos = 0;
+  playing = true; schedule(); vid.currentTime = srcAt(pos); vid.play().catch(() => {});
+  $('play').textContent = '❚❚ Pause';
+}
+function pause() { if (playing) pos = pos0 + (ctx.currentTime - t0); playing = false; stopAudio(); vid.pause(); $('play').textContent = '▶ Abspielen'; }
+function seek(t) { pos = Math.min(Math.max(0, t), total()); vid.currentTime = srcAt(pos); if (playing) restart(); tick(true); }
+
+// ---------- render loop
+function tick(once) {
+  if (!P) { if (!once) requestAnimationFrame(() => tick()); return; }
+  if (playing) { pos = pos0 + (ctx.currentTime - t0); if (pos >= total()) { pause(); pos = total(); }
+    const want = srcAt(pos); if (Math.abs(vid.currentTime - want) > 0.3) vid.currentTime = want; }
+  $('ph').style.left = pos * pps + 'px';
+  $('time').textContent = fmt(pos) + ' / ' + fmt(total(), 0);
+  drawSub(pos);
+  if (playing) { const sc = $('scroll'), x = pos * pps; if (x > sc.scrollLeft + sc.clientWidth - 60 || x < sc.scrollLeft) sc.scrollLeft = x - 80; }
+  if (!once) requestAnimationFrame(() => tick());
+}
+
+// ---------- timeline
+function render() {
+  if (!P) return;
+  const T = total(), W = Math.max(T * pps + 200, $('scroll').clientWidth);
+  $('lanes').style.width = W + 'px';
+  const step = pps < 4 ? 30 : pps < 8 ? 15 : pps < 20 ? 5 : 1;
+  let r = ''; for (let s = 0; s <= T; s += step) r += `<i style="left:${s * pps}px"></i>` + (s % (step * 2) === 0 || step >= 15 ? `<span style="left:${s * pps}px">${fmt(s, 0)}</span>` : '');
+  $('ruler').innerHTML = r;
+  const st = segStarts();
+  let v = P.video.map((s, i) => `<div class="clip v${sel && sel.type === 'v' && sel.i === i ? ' sel' : ''}" data-t="v" data-i="${i}" style="left:${st[i] * pps}px;width:${segLen(s) * pps}px">Teil ${i + 1} · ${fmt(segLen(s), 0)}</div>`).join('');
+  v += P.scenes.map(sc => { let a = 0; for (const s of P.video) { if (sc >= s.in && sc < s.out) return `<div class="sc" style="left:${(a + sc - s.in) * pps}px"></div>`; a += segLen(s); } return ''; }).join('');
+  $('lv').innerHTML = v;
+  $('lt2').innerHTML = P.takes.map((t, i) => `<div class="clip t${t.mute ? ' mute' : ''}${sel && sel.type === 't' && sel.i === i ? ' sel' : ''}" data-t="t" data-i="${i}" title="${esc(t.text)}" style="left:${t.at * pps}px;width:${Math.max(6, tlen(t) * pps)}px"><span class="h l"></span>${esc(t.text)}<span class="h r"></span></div>`).join('');
+  $('lm').innerHTML = musicBuf ? `<div class="clip m${sel && sel.type === 'm' ? ' sel' : ''}" data-t="m" style="left:0;width:${T * pps}px">${esc(P.music.name)} · Lautstärke ${Math.round(P.music.volume * 100)} %</div>` : '<div class="clip m" style="left:0;width:260px;background:transparent;border-style:dashed;color:#a29fb3">Rechts „Musik“ einen Track laden</div>';
+  $('stat').textContent = `${P.takes.length} Takes · ${P.video.length} Videoteil${P.video.length > 1 ? 'e' : ''} · Länge ${fmt(T, 0)}`;
+  inspector(); tick(true);
+}
+function inspector() {
+  $('tk').hidden = !(sel && sel.type === 't'); $('vs').hidden = !(sel && sel.type === 'v'); $('none').hidden = !!sel && sel.type !== 'm';
+  if (sel && sel.type === 't') { const t = P.takes[sel.i]; $('tkn').textContent = t.id; if (document.activeElement !== $('tktext')) $('tktext').value = t.text;
+    $('tkinfo').textContent = `Startet bei ${fmt(t.at)} · Dauer ${tlen(t).toFixed(1)} s`; $('tkmute').textContent = t.mute ? 'Wieder an' : 'Stumm'; }
+  if (sel && sel.type === 'v') { const s = P.video[sel.i]; $('vsinfo').textContent = `Teil ${sel.i + 1}: Original ${fmt(s.in)} bis ${fmt(s.out)} (${segLen(s).toFixed(1)} s). Zum Schneiden den Abspielkopf setzen und „Schneiden“ drücken.`; }
+  $('del').disabled = !sel || sel.type === 'm';
+  $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length;
+}
+
+// drag / trim / select
+let drag = null;
+$('lanes').addEventListener('pointerdown', e => {
+  const c = e.target.closest('.clip');
+  if (!c || !c.dataset.t) { if (e.target.closest('#ruler,.lane')) { const r = $('lanes').getBoundingClientRect(); seek((e.clientX - r.left) / pps); sel = null; render(); } return; }
+  const type = c.dataset.t, i = +c.dataset.i; sel = { type, i }; render();
+  if (type !== 't') { const r = $('lanes').getBoundingClientRect(); seek((e.clientX - r.left) / pps); return; }
+  const t = P.takes[i]; const mode = e.target.classList.contains('l') ? 'l' : e.target.classList.contains('r') ? 'r' : 'm';
+  drag = { i, mode, x: e.clientX, at: t.at, in: t.in, out: t.out, moved: false, snap: JSON.stringify(P) };
+  try { $('lanes').setPointerCapture(e.pointerId); } catch (err) {}
+});
+$('lanes').addEventListener('pointermove', e => {
+  if (!drag) return; const d = (e.clientX - drag.x) / pps; if (Math.abs(e.clientX - drag.x) > 2) drag.moved = true; if (!drag.moved) return;
+  const t = P.takes[drag.i];
+  if (drag.mode === 'm') t.at = Math.max(0, drag.at + d);
+  if (drag.mode === 'l') { const nin = Math.min(Math.max(0, drag.in + d), t.out - 0.2); t.at = drag.at + (nin - drag.in); t.in = nin; }
+  if (drag.mode === 'r') t.out = Math.min(Math.max(t.in + 0.2, drag.out + d), voiceBuf ? voiceBuf.duration : 999);
+  render();
+});
+const endDrag = () => {
+  if (!drag) return; const t = P.takes[drag.i];
+  if (drag.moved) { undoS.push(drag.snap); redoS.length = 0;
+    if (drag.mode === 'l') { const sh = t.in - drag.in; t.words = t.words.map(w => [w[0], w[1] - sh, w[2] - sh]).filter(w => w[2] > 0); }
+    changed(); }
+  drag = null;
+};
+$('lanes').addEventListener('pointerup', endDrag); $('lanes').addEventListener('pointercancel', endDrag);
+
+// ---------- edits
+function splitVideo() {
+  let a = 0; for (let i = 0; i < P.video.length; i++) { const s = P.video[i], L = segLen(s);
+    if (pos > a + 0.1 && pos < a + L - 0.1) { commit(); const cut = s.in + (pos - a); P.video.splice(i, 1, { in: s.in, out: cut }, { in: cut, out: s.out }); sel = { type: 'v', i: i + 1 }; changed(); toast('Video geschnitten'); return; }
+    a += L; }
+  toast('Abspielkopf mitten in einen Videoteil setzen');
+}
+function delVideo(i) {
+  if (P.video.length < 2) { toast('Erst „Schneiden“, dann einen Teil löschen'); return; }
+  commit(); const st = segStarts()[i], L = segLen(P.video[i]);
+  P.video.splice(i, 1);
+  for (const t of P.takes) { if (t.at >= st + L) t.at -= L; else if (t.at > st) t.at = st; }
+  sel = null; if (pos > st) pos = Math.max(st, pos - L); changed(); toast('Teil rausgeschnitten, alles danach rückt nach');
+}
+function delSel() {
+  if (!sel) return;
+  if (sel.type === 't') { commit(); P.takes.splice(sel.i, 1); sel = null; changed(); toast('Take gelöscht'); }
+  else if (sel.type === 'v') delVideo(sel.i);
+}
+function retext(t, txt) {
+  const ws = txt.trim().split(/\s+/).filter(Boolean);
+  if (ws.length === t.words.length) t.words = t.words.map((w, i) => [ws[i], w[1], w[2]]);
+  else { const D = tlen(t), n = ws.length || 1; t.words = ws.map((w, i) => [w, i * D / n, (i + 1) * D / n]); }
+  t.text = ws.join(' ');
+}
+function undo() { if (!undoS.length) return; redoS.push(JSON.stringify(P)); P = JSON.parse(undoS.pop()); sel = null; changed(); }
+function redo() { if (!redoS.length) return; undoS.push(JSON.stringify(P)); P = JSON.parse(redoS.pop()); sel = null; changed(); }
+
+$('play').onclick = () => playing ? pause() : play();
+$('undo').onclick = undo; $('redo').onclick = redo; $('split').onclick = splitVideo; $('del').onclick = delSel;
+$('vsdel').onclick = () => sel && delVideo(sel.i);
+let typing = null;
+$('tktext').addEventListener('input', () => { if (!sel || sel.type !== 't') return; if (!typing) { commit(); } clearTimeout(typing); typing = setTimeout(() => typing = null, 800); retext(P.takes[sel.i], $('tktext').value); save(); render(); });
+const nudge = d => { if (!sel || sel.type !== 't') return; commit(); const t = P.takes[sel.i]; t.at = Math.max(0, t.at + d); changed(); };
+$('tkl').onclick = () => nudge(-0.1); $('tkr').onclick = () => nudge(0.1);
+$('tkhere').onclick = () => { if (!sel || sel.type !== 't') return; commit(); P.takes[sel.i].at = pos; changed(); };
+$('tkmute').onclick = () => { if (!sel || sel.type !== 't') return; commit(); const t = P.takes[sel.i]; t.mute = !t.mute; changed(); };
+$('tkplay').onclick = () => { if (!sel || sel.type !== 't') return; seek(P.takes[sel.i].at); if (!playing) play(); };
+$('zoom').oninput = e => { const c = pos; pps = +e.target.value; render(); $('scroll').scrollLeft = c * pps - $('scroll').clientWidth / 2; };
+
+// music
+$('mfile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; $('mname').textContent = 'Lade ' + f.name + '…';
+  try { if (!ctx) ctx = new AudioContext(); musicBuf = await ctx.decodeAudioData(await f.arrayBuffer()); commit(); P.music.name = f.name; $('mname').textContent = f.name + ' · ' + fmt(musicBuf.duration, 0); $('moff').max = Math.floor(musicBuf.duration); changed(); }
+  catch (err) { $('mname').textContent = 'Diese Datei konnte nicht gelesen werden. MP3 oder WAV gehen sicher.'; }
+};
+const bindRange = (id, get, set) => { const el = $(id); el.value = get(); el.addEventListener('pointerdown', () => commit()); el.oninput = () => { set(+el.value); save(); render(); if (playing) restart(); }; };
+
+// export / import
+const dlg = $('dlg');
+$('export').onclick = () => { $('dlgh').textContent = 'Fertig? Projekt an Claude schicken'; $('dlgp').textContent = 'Kopier das Projekt und füg es im Chat ein. Claude rendert daraus das fertige Video in 1080p mit deiner Musik.' + (P.music.name ? ' Schick dazu die Musikdatei „' + P.music.name + '“ mit.' : ''); $('dlgt').value = JSON.stringify(P); dlg.showModal(); };
+$('more').onclick = () => { $('dlgh').textContent = 'Projekt laden oder zurücksetzen'; $('dlgp').textContent = 'Hier kannst du ein kopiertes Projekt einfügen und laden, oder alles auf den Stand von Claude zurücksetzen.'; $('dlgt').value = ''; dlg.showModal(); };
+$('dlgx').onclick = () => dlg.close();
+$('dlgcopy').onclick = async () => { try { await navigator.clipboard.writeText($('dlgt').value); toast('Kopiert'); } catch (e) { $('dlgt').select(); toast('Markiert, jetzt Strg+C'); } };
+$('dlgload').onclick = () => { try { const n = JSON.parse($('dlgt').value); if (!n.takes || !n.video) throw 0; commit(); P = n; sel = null; changed(); dlg.close(); toast('Projekt geladen'); } catch (e) { toast('Das ist kein gültiges Projekt'); } };
+$('dlgreset').onclick = () => { commit(); P = JSON.parse(JSON.stringify(ORIG)); sel = null; changed(); dlg.close(); toast('Zurückgesetzt'); };
+
+document.addEventListener('keydown', e => {
+  if (e.target.closest('textarea,input')) return;
+  if (e.code === 'Space') { e.preventDefault(); playing ? pause() : play(); }
+  else if (e.key === 's' || e.key === 'S') splitVideo();
+  else if (e.key === 'Delete' || e.key === 'Backspace') delSel();
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const d = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 0.1); if (sel && sel.type === 't') nudge(d); else seek(pos + d * 10); }
+});
+new ResizeObserver(() => render()).observe($('scroll'));
+
+// ---------- boot
+async function boot() {
+  const r = await fetch('project.json'); ORIG = await r.json();
+  let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  P = saved && saved.takes ? saved : JSON.parse(JSON.stringify(ORIG));
+  bindRange('mvol', () => P.music.volume, v => P.music.volume = v);
+  bindRange('mduck', () => P.music.duck, v => P.music.duck = v);
+  bindRange('moff', () => P.music.offset, v => P.music.offset = v);
+  bindRange('vvol', () => P.voiceVolume, v => P.voiceVolume = v);
+  if (P.music.name) $('mname').textContent = P.music.name + ' war geladen. Bitte die Datei noch einmal auswählen.';
+  render(); tick();
+  const SIZES = { 'proxy.mp4': 24972515, 'voice.mp3': 3775643 }, ALL = SIZES['proxy.mp4'] + SIZES['voice.mp3']; let done0 = 0;
+  async function grab(name, label) {
+    const res = await fetch(name); if (!res.ok) throw new Error(name);
+    const rd = res.body.getReader(); const parts = []; let got = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length;
+      $('lb').style.width = Math.min(100, (done0 + got) / ALL * 100) + '%';
+      $('lt').textContent = label + ' ' + Math.round((done0 + got) / 1048576) + ' von ' + Math.round(ALL / 1048576) + ' MB'; }
+    done0 += got; const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; } return buf;
+  }
+  const vb = await grab('proxy.mp4', 'Lade Video…');
+  vid.src = URL.createObjectURL(new Blob([vb], { type: 'video/mp4' }));
+  const buf = await grab('voice.mp3', 'Lade Stimme…');
+  $('lt').textContent = 'Bereite Stimme vor…';
+  const dc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 44100, 44100);
+  voiceBuf = await dc.decodeAudioData(buf.buffer);
+  $('load').hidden = true; render();
+}
+boot().catch(e => { $('lt').textContent = 'Laden fehlgeschlagen. Seite neu laden.'; });
+}
+</script>
+</body>
+</html>
